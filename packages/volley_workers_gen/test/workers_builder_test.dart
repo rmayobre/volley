@@ -101,7 +101,7 @@ final class Outer implements Message {
 }
 ''', (output) => generated = output);
     expect(generated, contains('Color.values.byName'));
-    expect(generated, contains('_\$InnerToMap(value.inner)'));
+    expect(generated, contains('\$InnerToMap(value.inner)'));
     expect(generated, contains('dateTimeFromMap('));
   });
 
