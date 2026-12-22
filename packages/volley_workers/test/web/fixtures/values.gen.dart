@@ -12,7 +12,8 @@ part of 'values.dart';
 Map<String, Object?> _$volleyAsMap(Object? value) =>
     Map<String, Object?>.from(value as Map);
 
-Map<String, Object?> _$ValuesToMap(Values value) => {
+/// Encodes [value] so it can be sent to a web worker.
+Map<String, Object?> $ValuesToMap(Values value) => {
   'integer': encodeInt(value.integer),
   'fraction': value.fraction,
   'wholeDouble': value.wholeDouble,
@@ -33,7 +34,8 @@ Map<String, Object?> _$ValuesToMap(Values value) => {
   'doubles': value.doubles.map((v10) => v10).toList(),
 };
 
-Values _$ValuesFromMap(Map<String, Object?> map) => Values(
+/// Rebuilds a `Values` from the output of [$ValuesToMap].
+Values $ValuesFromMap(Map<String, Object?> map) => Values(
   integer: decodeInt(map['integer']),
   fraction: decodeDouble(map['fraction']),
   wholeDouble: decodeDouble(map['wholeDouble']),
@@ -67,9 +69,9 @@ Future<Actor<Values, Values>> spawnEchoValues({
   return spawnActorWorker<Values, Values>(
     reducer: echoValues,
     workerScript: workerScript,
-    encodeInput: (Values message) => _$ValuesToMap(message),
+    encodeInput: (Values message) => $ValuesToMap(message),
     decodeOutput:
-        (Map<String, Object?> map) => _$ValuesFromMap(_$volleyAsMap(map)),
+        (Map<String, Object?> map) => $ValuesFromMap(_$volleyAsMap(map)),
   );
 }
 
@@ -77,9 +79,8 @@ Future<Actor<Values, Values>> spawnEchoValues({
 /// you compile with `dart compile js`.
 void echoValuesWorkerMain() => runActorWorker<Values, Values>(
   reducer: echoValues,
-  decodeInput:
-      (Map<String, Object?> map) => _$ValuesFromMap(_$volleyAsMap(map)),
-  encodeOutput: (Values message) => _$ValuesToMap(message),
+  decodeInput: (Map<String, Object?> map) => $ValuesFromMap(_$volleyAsMap(map)),
+  encodeOutput: (Values message) => $ValuesToMap(message),
 );
 
 /// Starts `replyBadly` as an actor: an isolate on the VM, a web worker on the web
@@ -92,7 +93,7 @@ Future<Actor<BadReply, Values>> spawnReplyBadly({
   return spawnActorWorker<BadReply, Values>(
     reducer: replyBadly,
     workerScript: workerScript,
-    encodeInput: (Values message) => _$ValuesToMap(message),
+    encodeInput: (Values message) => $ValuesToMap(message),
     decodeOutput:
         (Map<String, Object?> map) => BadReply.fromMap(_$volleyAsMap(map)),
   );
@@ -102,8 +103,7 @@ Future<Actor<BadReply, Values>> spawnReplyBadly({
 /// you compile with `dart compile js`.
 void replyBadlyWorkerMain() => runActorWorker<BadReply, Values>(
   reducer: replyBadly,
-  decodeInput:
-      (Map<String, Object?> map) => _$ValuesFromMap(_$volleyAsMap(map)),
+  decodeInput: (Map<String, Object?> map) => $ValuesFromMap(_$volleyAsMap(map)),
   encodeOutput: (BadReply message) => message.toMap(),
 );
 

@@ -74,8 +74,8 @@ void main() {
     expect(generated, contains('void echoWorkerMain()'));
     expect(generated, contains('Coroutine<int> launchSum('));
     expect(generated, contains('void sumWorkerMain()'));
-    expect(generated, contains(r'_$PingToMap'));
-    expect(generated, contains(r'_$PongFromMap'));
+    expect(generated, contains(r'> $PingToMap('));
+    expect(generated, contains(r'Pong $PongFromMap('));
   });
 
   test('supports enums, DateTime, nesting and nullable lists', () async {

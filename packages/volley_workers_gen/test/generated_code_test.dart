@@ -26,24 +26,27 @@ Future<({String generated, List<String> errors})> _compile(
       '$body';
   final readerWriter = TestReaderWriter(rootPackage: 'volley_workers_gen');
   await readerWriter.testing.loadIsolateSources();
-  late String generated;
+  // Every library that declares a part gets one, not only the one under test.
+  final parts = <String, String>{};
   await testBuilder(
     workersBuilder(BuilderOptions.empty),
     {_library: source, ...others},
-    generateFor: {_library},
     readerWriter: readerWriter,
     outputs: {
-      _part: decodedMatches(
-        predicate<String>((output) {
-          generated = output;
-          return true;
-        }),
-      ),
+      for (final MapEntry(key: id, value: content)
+          in {_library: source, ...others}.entries)
+        if (content.contains('\npart '))
+          id.replaceFirst('.dart', '.gen.dart'): decodedMatches(
+            predicate<String>((output) {
+              parts[id.replaceFirst('.dart', '.gen.dart')] = output;
+              return true;
+            }),
+          ),
     },
   );
 
   final errors = await resolveSources(
-    {_library: source, _part: generated, ...others},
+    {_library: source, ...others, ...parts},
     (resolver) async {
       final library = await resolver.libraryFor(AssetId.parse(_library));
       final resolved = await library.session.getResolvedLibraryByElement(
@@ -58,7 +61,33 @@ Future<({String generated, List<String> errors})> _compile(
     rootPackage: 'volley_workers_gen',
     readAllSourcesFromFilesystem: true,
   );
-  return (generated: generated, errors: errors);
+  return (generated: parts[_part]!, errors: errors);
+}
+
+/// Runs the builder on [body] and returns everything it logs.
+Future<String> _buildLogs(
+  String body,
+  String imports,
+  Map<String, String> others,
+) async {
+  final readerWriter = TestReaderWriter(rootPackage: 'volley_workers_gen');
+  await readerWriter.testing.loadIsolateSources();
+  final logs = <String>[];
+  await testBuilder(
+    workersBuilder(BuilderOptions.empty),
+    {
+      _library:
+          "import 'package:volley_workers/volley_workers.dart';\n"
+          '$imports\n'
+          "part 'sample.gen.dart';\n"
+          '$body',
+      ...others,
+    },
+    generateFor: {_library},
+    readerWriter: readerWriter,
+    onLog: (record) => logs.add(record.message),
+  );
+  return logs.join('\n');
 }
 
 void main() {
@@ -169,6 +198,87 @@ final class Duration implements Message {
 String describe(Duration d) => d.label;
 ''');
     expect(r.errors, isEmpty);
-    expect(r.generated, contains(r'_$DurationToMap(arg0)'));
+    expect(r.generated, contains(r'$DurationToMap(arg0)'));
+  });
+
+  group('an @encodable class from another library', () {
+    const models = '''
+import 'package:volley_workers/volley_workers.dart';
+part 'models.gen.dart';
+
+@encodable
+final class Job implements Message {
+  final int id;
+  const Job(this.id);
+}
+''';
+    const body = '''
+@encodable
+final class Batch implements Message {
+  final List<Job> jobs;
+  const Batch(this.jobs);
+}
+
+@actor
+Job first(Batch batch) => batch.jobs.first;
+''';
+    const others = {'volley_workers_gen|lib/models.dart': models};
+
+    for (final (name, imports) in [
+      ('a plain import', "import 'models.dart';"),
+      (
+        'an import that shows the codecs',
+        r"import 'models.dart' show Job, $JobToMap, $JobFromMap;",
+      ),
+      (
+        'codecs from a second import',
+        "import 'models.dart' show Job;\nimport 'models.dart' as m;",
+      ),
+    ]) {
+      test('compiles with $name', () async {
+        final r = await _compile(body, imports: imports, others: others);
+        expect(r.errors, isEmpty);
+      });
+    }
+
+    test('compiles with a prefixed import', () async {
+      final r = await _compile(
+        '@coroutine\nm.Job copy(m.Job job) => job;',
+        imports: "import 'models.dart' as m;",
+        others: others,
+      );
+      expect(r.errors, isEmpty);
+      expect(r.generated, contains(r'm.$JobToMap(arg0)'));
+    });
+
+    test('compiles through an export', () async {
+      final r = await _compile(
+        body,
+        imports: "import 'barrel.dart';",
+        others: {
+          ...others,
+          'volley_workers_gen|lib/barrel.dart': "export 'models.dart';",
+        },
+      );
+      expect(r.errors, isEmpty);
+    });
+
+    for (final (name, imports, barrel) in [
+      ('show', "import 'models.dart' show Job;", ''),
+      ('hide', r"import 'models.dart' hide $JobToMap;", ''),
+      (
+        'an export with show',
+        "import 'barrel.dart';",
+        "export 'models.dart' show Job;",
+      ),
+    ]) {
+      test('fails the build when $name leaves the codecs out', () async {
+        final logs = await _buildLogs(body, imports, {
+          ...others,
+          'volley_workers_gen|lib/barrel.dart': barrel,
+        });
+        expect(logs, contains(r'add `$JobToMap, $JobFromMap` to `show`'));
+      });
+    }
   });
 }

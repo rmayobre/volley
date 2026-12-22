@@ -4,6 +4,8 @@
 
 Run `build_runner` again and recompile your worker scripts after upgrading.
 
+- `@encodable` classes can be used by workers and messages in other files. Their
+  codecs are now public: `$NameToMap` and `$NameFromMap`.
 - Numbers are decoded by their declared type, which makes the generated code
   work in pages compiled to WebAssembly.
 - Classes that implement `MapEncodableMessage` are accepted. Before, only

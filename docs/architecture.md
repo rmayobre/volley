@@ -28,7 +28,7 @@ foo.dart  (@actor / @coroutine / @encodable, `part 'foo.gen.dart';`)
    |  build_runner -> PartBuilder([WorkersGenerator()], '.gen.dart')
    v
 foo.gen.dart  (`part of 'foo.dart'`)
-   per @encodable class: _$NameToMap / _$NameFromMap
+   per @encodable class: $NameToMap / $NameFromMap
    per @actor fn:            spawn<Fn>()   + <fn>WorkerMain()
    per @coroutine fn:        launch<Fn>()  + <fn>WorkerMain()
 ```
@@ -62,8 +62,10 @@ Convertible types: `null`, `bool`, `int`, `double`, `num`, `String`,
 `MapEncodableMessage` classes that provide `fromMap`. `Object` and `dynamic`
 pass through unchecked.
 
-Codecs are private to the library that declares the class, so an `@encodable`
-class must be in the same library as the workers and messages that use it.
+Codecs are public top-level functions, so an `@encodable` class can be declared
+in one library and used by workers and messages in others. A library that limits
+its import with `show` must also list the two codec functions; the generator
+fails the build with their names if they are missing.
 
 Known limits: contents of `Object`/`dynamic` are only validated at runtime
 (`postMessage` throws, surfaced as `UnsendableMessageException`), and their

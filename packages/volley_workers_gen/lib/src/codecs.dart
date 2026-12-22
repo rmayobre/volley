@@ -33,8 +33,12 @@ final class UnsupportedWorkerType implements Exception {
 }
 
 /// Name prefix of the generated codec functions for [className]:
-/// `_$ClassName` (followed by `ToMap` / `FromMap`).
-String generatedName(String className) => '_\$$className';
+/// `$ClassName` (followed by `ToMap` / `FromMap`).
+///
+/// The functions are public so that other libraries can send the class too.
+/// Those of a private class are private as well.
+String generatedName(String className) =>
+    className.startsWith('_') ? '_\$$className' : '\$$className';
 
 /// Spells types the way generated code in [_library] must write them,
 /// including the prefix of the import that brings each name into scope.
@@ -57,6 +61,69 @@ final class TypeNames {
       if (type.nullabilitySuffix == NullabilitySuffix.question) '?',
     ].join();
   }
+
+  /// How to write the name of the codec functions of the `@encodable` class
+  /// [element], without the `ToMap` / `FromMap` at the end.
+  ///
+  /// The functions may not be generated yet, so this works out from the
+  /// imports whether they will be visible. Throws an [UnsupportedWorkerType]
+  /// if they won't be.
+  String codecOf(InterfaceElement element) {
+    final name = generatedName(element.name!);
+    if (element.library == _library) return name;
+    final functions = ['${name}ToMap', '${name}FromMap'];
+    String? prefix;
+    for (final import in _library.firstFragment.libraryImports) {
+      if (!_letsThrough(import.combinators, functions) ||
+          !_exposes(import.importedLibrary, element, functions, {})) {
+        continue;
+      }
+      final importPrefix = import.prefix?.element.name;
+      if (importPrefix == null) return name;
+      prefix ??= '$importPrefix.';
+    }
+    if (prefix != null) return '$prefix$name';
+    throw UnsupportedWorkerType(
+      '`${element.name}` cannot be sent from this library, because the '
+      'functions generated for it are not imported. Import '
+      '${element.library.uri} without `show` or `hide`, or add '
+      '`${functions.join(', ')}` to `show`. The same goes for any `export` '
+      'in between.',
+    );
+  }
+
+  /// Whether importing [library] brings the codec [functions] of [element]
+  /// into scope, directly or through exports. [visited] guards against
+  /// libraries that export each other.
+  bool _exposes(
+    LibraryElement? library,
+    InterfaceElement element,
+    List<String> functions,
+    Set<LibraryElement> visited,
+  ) {
+    if (library == null) return false;
+    if (library == element.library) return true;
+    if (!visited.add(library)) return false;
+    return library.firstFragment.libraryExports.any(
+      (export) =>
+          _letsThrough(export.combinators, functions) &&
+          _exposes(export.exportedLibrary, element, functions, visited),
+    );
+  }
+
+  /// Whether every one of [names] passes the `show` and `hide` [combinators].
+  bool _letsThrough(
+    List<NamespaceCombinator> combinators,
+    List<String> names,
+  ) => combinators.every(
+    (combinator) => switch (combinator) {
+      ShowElementCombinator(:final shownNames) => names.every(
+        shownNames.contains,
+      ),
+      HideElementCombinator(:final hiddenNames) =>
+        !names.any(hiddenNames.contains),
+    },
+  );
 
   /// `prefix.` if [element] is only visible through a prefixed import,
   /// otherwise the empty string.
@@ -136,7 +203,6 @@ final class Codec {
         _isTypedData(type)) {
       return expr;
     }
-    final name = type.element.name;
     if (_isCore(type, 'BigInt')) return 'bigIntToMap($expr)';
     if (_isCore(type, 'RegExp')) return 'regExpToMap($expr)';
     if (_isCore(type, 'DateTime')) return 'dateTimeToMap($expr)';
@@ -161,7 +227,7 @@ final class Codec {
     }
     if (element is ClassElement) {
       if (encodableChecker.hasAnnotationOf(element)) {
-        return '${generatedName(name!)}ToMap($expr)';
+        return '${_names.codecOf(element)}ToMap($expr)';
       }
       if (mapEncodableChecker.isAssignableFrom(element)) return '$expr.toMap()';
     }
@@ -192,7 +258,6 @@ final class Codec {
         _isTypedData(type)) {
       return '($expr as $display)';
     }
-    final name = type.element.name;
     if (_isCore(type, 'BigInt')) return 'bigIntFromMap($expr)';
     if (_isCore(type, 'RegExp')) {
       return 'regExpFromMap(_\$volleyAsMap($expr))';
@@ -221,7 +286,7 @@ final class Codec {
     }
     if (element is ClassElement) {
       if (encodableChecker.hasAnnotationOf(element)) {
-        return '${generatedName(name!)}FromMap(_\$volleyAsMap($expr))';
+        return '${_names.codecOf(element)}FromMap(_\$volleyAsMap($expr))';
       }
       if (mapEncodableChecker.isAssignableFrom(element)) {
         final hasFromMap =
