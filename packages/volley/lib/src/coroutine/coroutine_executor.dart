@@ -43,7 +43,11 @@ final class CoroutineExecutor
     // Makes the pending `resultPort.first` throw a StateError, which lets the
     // task's reduce() return a cancelled result.
     job.resultPort.close();
+    _cancelChildren(id);
+  }
 
+  /// Cancels the jobs that the job [id] started.
+  void _cancelChildren(String id) {
     final children = [
       for (final MapEntry(:key, :value) in _jobs.entries)
         if (value.parentId == id) key,
@@ -80,6 +84,11 @@ final class CoroutineExecutor
               job.resultPort.sendPort,
               singletonSendPort,
             ),
+            // An error nobody caught arrives as a two-element list, and the
+            // exit of the isolate as null. Without these, a job whose isolate
+            // dies would never finish.
+            onError: job.resultPort.sendPort,
+            onExit: job.resultPort.sendPort,
           );
           if (job.isCancelled) {
             _kill(id, isolate);
@@ -89,10 +98,27 @@ final class CoroutineExecutor
 
           final Object? raw = await job.resultPort.first;
           isolate.kill();
-          if (raw is _ComputationError) {
-            return CoroutineResult.failed(id, raw.error, raw.stackTrace);
+          switch (raw) {
+            case _Success(:final value):
+              return CoroutineResult(id, value);
+            case _ComputationError(:final error, :final stackTrace):
+              return CoroutineResult.failed(id, error, stackTrace);
+            case [final String error, final String? stackTrace]:
+              _cancelChildren(id);
+              final stackText = stackTrace ?? '';
+              return CoroutineResult.failed(
+                id,
+                RemoteError(error, stackText),
+                stackText,
+              );
+            default:
+              _cancelChildren(id);
+              return CoroutineResult.failed(
+                id,
+                StateError('The coroutine isolate exited without a result.'),
+                '',
+              );
           }
-          return CoroutineResult(id, raw);
         } on StateError {
           if (!job.isCancelled) rethrow;
           return CoroutineResult.cancelled(id);
@@ -124,7 +150,7 @@ void _runInSubIsolate(_SubIsolateArgs args) async {
   currentJobId = args.jobId;
   await Bootstrapper.initialize();
   try {
-    args.resultPort.send(await args.compute());
+    args.resultPort.send(_Success(await args.compute()));
   } catch (e, st) {
     final stackText = st.toString();
     try {
@@ -151,6 +177,14 @@ final class _SubIsolateArgs {
     this.resultPort,
     this.singletonPort,
   );
+}
+
+/// Wraps a result, so that a `null` or list result can't be mistaken for the
+/// exit of the isolate or an uncaught error.
+final class _Success {
+  final Object? value;
+
+  const _Success(this.value);
 }
 
 final class _ComputationError {
