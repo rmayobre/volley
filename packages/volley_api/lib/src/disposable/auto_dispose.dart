@@ -6,7 +6,7 @@ import 'disposable.dart';
 typedef Procedure<R> = FutureOr<R> Function();
 
 /// A block of work that is handed the resource it should use.
-typedef Usage<T, R> = FutureOr<R> Function(Disposable);
+typedef Usage<T, R> = FutureOr<R> Function(T);
 
 /// Runs [process] and then disposes [disposable], whether [process] returns or
 /// throws. Returns (or rethrows) what [process] produced.
@@ -19,8 +19,8 @@ Future<R> autoDispose<R>(Procedure<R> process, Disposable disposable) async {
 }
 
 /// Scoped-use helper for any [Disposable].
-extension DisposalUser on Disposable {
+extension DisposalUser<T extends Disposable> on T {
   /// Runs [process] with this object, then disposes it (see [autoDispose]).
-  Future<R> use<R>(Usage<Disposable, R> process) =>
+  Future<R> use<R>(Usage<T, R> process) =>
       autoDispose(() => process(this), this);
 }

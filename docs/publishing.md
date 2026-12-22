@@ -20,10 +20,26 @@ The first upload opens a browser to sign in with a Google account. Versions
 cannot be deleted once published, only retracted or discontinued, so check the
 dry run before publishing.
 
-To release a new version, bump `version` in the package's `pubspec.yaml`, add a
-changelog entry, and raise the sibling constraints (`volley_api: ^x.y.z`) if
-the new version needs them. Optionally tag the commit, for example
-`git tag volley_api-v0.1.0`.
+## Releasing a new version
+
+`.github/workflows/publish.yml` publishes all four packages, in order, when you
+push a tag such as `v0.2.0`. It runs the tests first and publishes nothing if
+they fail. One tag covers every package, so they share a version number:
+
+1. Set the same new `version` in all four `pubspec.yaml` files. Publishing a
+   version that is already on pub.dev fails, and stops the packages after it.
+2. Raise the sibling constraints (`volley_api: ^x.y.z`) if the new version
+   needs them, and add an entry to each changelog.
+3. Merge to `main`, then tag that commit and push the tag:
+
+   ```
+   git tag v0.2.0
+   git push origin v0.2.0
+   ```
+
+This needs a one-time setup for each package on pub.dev: under Admin >
+Automated publishing, enable GitHub Actions for `rmayobre/volley` with the tag
+pattern `v{{version}}`.
 
 The repository root and the two packages under `examples/` set
 `publish_to: none` and are never published.

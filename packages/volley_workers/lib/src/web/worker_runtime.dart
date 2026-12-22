@@ -70,17 +70,18 @@ TimeoutException _startupTimeout(Duration limit) => TimeoutException(
 );
 
 /// The page's end of an actor's channel: [send] posts to the worker and
-/// [emit] delivers the worker's replies on [messages].
+/// [emit] delivers the worker's replies on [messages]. Replies that arrive
+/// before anyone listens are kept for the first listener, as on the VM.
 final class _WebWorkerChannel<I extends Message, O extends Message>
     implements Channel<I, O> {
   final void Function(O) _onSend;
-  final _inbound = StreamController<I>.broadcast();
+  final _inbound = StreamController<I>();
   bool _closed = false;
 
   _WebWorkerChannel(this._onSend);
 
   @override
-  Stream<I> get messages => _inbound.stream;
+  late final Stream<I> messages = _inbound.stream.asBroadcastStream();
 
   void emit(I message) {
     if (!_closed) _inbound.add(message);
@@ -94,7 +95,8 @@ final class _WebWorkerChannel<I extends Message, O extends Message>
   Future<void> close() async {
     if (_closed) return;
     _closed = true;
-    await _inbound.close();
+    // Not awaited: without a listener, close() never completes.
+    unawaited(_inbound.close());
   }
 }
 

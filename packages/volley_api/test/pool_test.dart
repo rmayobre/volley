@@ -5,6 +5,11 @@ import 'package:volley_api/volley_api.dart';
 
 void main() {
   group('Pool', () {
+    test('rejects a size below 1', () {
+      expect(() => Pool<int>(0, (index) => index), throwsRangeError);
+      expect(() => Pool<int>(-1, (index) => index), throwsRangeError);
+    });
+
     test('reports size and lazily creates resources', () async {
       final created = <int>[];
       final pool = Pool<int>(3, (i) {

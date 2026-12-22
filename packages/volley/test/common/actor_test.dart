@@ -121,6 +121,26 @@ void main() {
     );
   });
 
+  group('actor messages', () {
+    test(
+      'replies sent before anyone listens reach the first listener',
+      () async {
+        final a = await actor<Num, Num>(_double);
+        addTearDown(a.dispose);
+        a.channel.send(const Num(21));
+        await Future.delayed(const Duration(milliseconds: 200));
+        final reply = await a.channel.messages.first.timeout(wait);
+        expect(reply.value, 42);
+      },
+    );
+
+    test('dispose completes when nobody ever listened', () async {
+      final a = await actor<Num, Num>(_double);
+      await Future.value(a.dispose()).timeout(const Duration(seconds: 5));
+      expect(await a.closed, isNull);
+    });
+  });
+
   group('actor dispose', () {
     test('stops responding after dispose', () async {
       final a = await actor<Num, Num>(_double);

@@ -12,13 +12,21 @@ import '../singleton.dart';
 final _instances = <Type, Singleton<dynamic, dynamic>>{};
 final _channels = <Type, Channel<dynamic, dynamic>>{};
 
+/// Ends the `messages` stream of every singleton channel, as on the VM.
+/// Later messages sent on them are dropped.
+void closeSingletonChannels() {
+  for (final channel in _channels.values) {
+    (channel as _WebSingletonChannel).close();
+  }
+  _channels.clear();
+}
+
 /// Disposes every [Disposable] singleton and forgets all instances, so the
 /// next `Singleton.instance` builds them from scratch. If some fail, the first
 /// error is thrown once all have been disposed.
 Future<void> disposeSingletons() async {
   final instances = _instances.values.toList();
   _instances.clear();
-  _channels.clear();
   (Object, StackTrace)? failure;
   for (final instance in instances) {
     try {
@@ -68,11 +76,15 @@ final class _WebSingletonChannel<I extends Message, O extends Message>
   /// The tail of the queue of pending messages (serialized singletons only).
   Future<void> _queue = Future<void>.value();
 
+  void close() => _controller.close();
+
   Future<void> _handle(O message) async {
+    if (_controller.isClosed) return;
     try {
-      _controller.add(await _singleton.reduce(message));
+      final reply = await _singleton.reduce(message);
+      if (!_controller.isClosed) _controller.add(reply);
     } catch (e, st) {
-      _controller.addError(e, st);
+      if (!_controller.isClosed) _controller.addError(e, st);
     }
   }
 

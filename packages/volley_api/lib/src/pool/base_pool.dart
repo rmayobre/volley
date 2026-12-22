@@ -16,9 +16,14 @@ final class BasePool<T> implements Pool<T> {
   bool _disposed = false;
 
   /// Creates a pool of at most [_size] resources built by [_factory].
+  ///
+  /// Throws a [RangeError] if [_size] is less than 1: nothing could ever be
+  /// borrowed from such a pool, so every [execute] would wait forever.
   BasePool(this._size, this._factory)
     : _resources = Queue(),
-      _waiters = Queue();
+      _waiters = Queue() {
+    if (_size < 1) throw RangeError.range(_size, 1, null, 'size');
+  }
 
   @override
   int get available => _resources.length;

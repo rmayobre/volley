@@ -21,6 +21,8 @@ typedef ResourceFactory<T> = T Function(int index);
 /// Disposing more than once is harmless.
 abstract interface class Pool<T> implements Disposable {
   /// Creates a pool holding at most [size] resources built by [create].
+  ///
+  /// Throws a [RangeError] if [size] is less than 1.
   factory Pool(int size, ResourceFactory<T> create) => BasePool(size, create);
 
   /// The maximum number of resources the pool will create.

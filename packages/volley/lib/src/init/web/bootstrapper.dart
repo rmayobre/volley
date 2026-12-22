@@ -29,6 +29,7 @@ final class Bootstrapper {
   /// first such error is thrown at the end.
   static Future<void> shutdown() async {
     if (_initialization == null) return;
+    closeSingletonChannels();
     CoroutineImpl.disposeAll();
     try {
       await disposeSingletons();

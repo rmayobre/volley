@@ -76,6 +76,13 @@ void main() {
       expect(seen, same(d));
       expect(disposed, isTrue);
     });
+
+    test('use keeps the static type of the resource', () async {
+      final subscription = const Stream<int>.empty().listen(null);
+      // Compiles only if the callback gets a DisposableSubscription.
+      final paused = await subscription.asDisposable().use((s) => s.isPaused);
+      expect(paused, isFalse);
+    });
   });
 
   group('DisposableSubscription', () {
