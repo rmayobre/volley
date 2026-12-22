@@ -14,12 +14,14 @@ export 'coroutine_message.dart' show Computation;
 /// On native platforms the work runs in its own short-lived isolate (managed
 /// by a shared executor), so [compute] must be a top-level or static function,
 /// or a closure that captures only sendable values, and its result must be
-/// sendable. On the web it runs on the main thread.
+/// sendable; otherwise this throws an `UnsendableMessageException`. On the web
+/// it runs on the main thread.
 ///
 /// [Coroutine.result] completes with the return value, or with the error
 /// [compute] threw. Disposing a running coroutine cancels it and fails
 /// `result` with a `CoroutineDisposedException`. Coroutines may start further
-/// coroutines.
+/// coroutines; on native platforms, disposing one also cancels those it started
+/// that are still running.
 ///
 /// ```dart
 /// final c = coroutine(() => heavyWork());
@@ -27,7 +29,7 @@ export 'coroutine_message.dart' show Computation;
 /// ```
 Coroutine<R> coroutine<R>(Computation<R> compute) {
   final channel = Bootstrapper.coroutineChannel;
-  final job = CoroutineTask(compute);
+  final job = CoroutineTask(compute, parentId: currentJobId);
   final impl = CoroutineImpl<R>(channel, job.id);
 
   StreamSubscription<CoroutineResult>? subscription;
@@ -53,6 +55,12 @@ Coroutine<R> coroutine<R>(Computation<R> compute) {
   // as handled; callers observe the error through `impl.result` itself.
   impl.result.whenComplete(() => subscription?.cancel()).ignore();
 
-  channel.send(job);
+  try {
+    channel.send(job);
+  } catch (error, stackTrace) {
+    // The job never started: settle the handle so nothing keeps tracking it.
+    impl.completeError(error, stackTrace);
+    rethrow;
+  }
   return impl;
 }

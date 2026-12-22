@@ -7,6 +7,7 @@ import 'package:volley_api/volley_api.dart';
 import 'package:web/web.dart' as web;
 
 import '../singleton_registry.dart';
+import '../startup_timeout.dart';
 
 // Wire protocol (all payloads are JS-safe via jsify/dartify):
 //   worker -> host  {t: 'ready'}                      actor handshake
@@ -60,6 +61,13 @@ Object _toError(web.Event event) {
           : 'unknown error';
   return StateError('Worker failed: $message');
 }
+
+/// The error for a worker that never sent `ready`.
+TimeoutException _startupTimeout(Duration limit) => TimeoutException(
+  'The web worker did not become ready. Check that its script calls the '
+  'generated <name>WorkerMain()',
+  limit,
+);
 
 /// The page's end of an actor's channel: [send] posts to the worker and
 /// [emit] delivers the worker's replies on [messages].
@@ -173,8 +181,12 @@ Future<Actor<I, O>> spawnActorWorker<I extends Message, O extends Message>({
       ((web.Event event) {
         if (!ready.isCompleted) ready.completeError(_toError(event));
       }).toJS;
+  final limit = workerStartupTimeout;
   try {
-    await ready.future;
+    await ready.future.timeout(
+      limit,
+      onTimeout: () => throw _startupTimeout(limit),
+    );
   } catch (_) {
     worker.terminate();
     rethrow;
@@ -187,6 +199,7 @@ Future<Actor<I, O>> spawnActorWorker<I extends Message, O extends Message>({
 final class _WebWorkerCoroutine<R> implements Coroutine<R> {
   final web.Worker _worker;
   final _result = Completer<R>();
+  late final Timer _startup;
   bool _canceled = false;
 
   _WebWorkerCoroutine(
@@ -197,11 +210,14 @@ final class _WebWorkerCoroutine<R> implements Coroutine<R> {
     // Surface failures through [result] only; avoid unhandled-error noise if
     // nobody listens.
     _result.future.ignore();
+    final limit = workerStartupTimeout;
+    _startup = Timer(limit, () => _finish(error: _startupTimeout(limit)));
     _worker.onmessage =
         ((web.MessageEvent event) {
           final envelope = _unpack(event.data);
           switch (envelope['t']) {
             case 'ready':
+              _startup.cancel();
               try {
                 _worker.postMessage(_pack({'t': 'run', 'a': args}));
               } catch (error) {
@@ -227,6 +243,7 @@ final class _WebWorkerCoroutine<R> implements Coroutine<R> {
 
   void _finish({R? value, Object? error}) {
     if (_result.isCompleted) return;
+    _startup.cancel();
     _worker.terminate();
     if (error != null) {
       _result.completeError(error);
@@ -251,6 +268,7 @@ final class _WebWorkerCoroutine<R> implements Coroutine<R> {
   void dispose() {
     if (_result.isCompleted) return;
     _canceled = true;
+    _startup.cancel();
     _worker.terminate();
     _result.completeError(const CoroutineDisposedException());
   }

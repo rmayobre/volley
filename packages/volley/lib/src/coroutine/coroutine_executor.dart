@@ -16,89 +16,104 @@ import 'coroutine_result.dart';
 final class CoroutineExecutor
     extends ConcurrentSingleton<CoroutineResult, CoroutineMessage>
     implements Disposable {
-  final _activeJobs = <String, (Isolate, ReceivePort)>{};
-  final _pendingCancels = <String>{};
+  /// Jobs that have been accepted and haven't finished, by id.
+  final _jobs = <String, _Job>{};
+
+  /// Cancelled jobs whose isolate hasn't exited yet. It may have started a
+  /// nested job just before it was killed; that one must not run either.
+  final _dying = <String>{};
+
+  /// Receives the id of each job in [_dying] once its isolate has exited.
+  late final _exits = RawReceivePort((Object? id) => _dying.remove(id));
 
   /// Kills every running job (used by `Bootstrapper.shutdown()`).
   @override
   void dispose() {
-    for (final (isolate, port) in _activeJobs.values) {
-      isolate.kill(priority: Isolate.immediate);
-      // Unblocks each job's pending `resultPort.first`, as for a disposal.
-      port.close();
-    }
-    _activeJobs.clear();
-    _pendingCancels.clear();
+    _jobs.keys.toList().forEach(_cancel);
+    _exits.close();
+  }
+
+  /// Cancels the job [id], if it is still unfinished, and every job it started.
+  void _cancel(String id) {
+    final job = _jobs.remove(id);
+    if (job == null) return;
+    job.isCancelled = true;
+    _dying.add(id);
+    if (job.isolate case final isolate?) _kill(id, isolate);
+    // Makes the pending `resultPort.first` throw a StateError, which lets the
+    // task's reduce() return a cancelled result.
+    job.resultPort.close();
+
+    final children = [
+      for (final MapEntry(:key, :value) in _jobs.entries)
+        if (value.parentId == id) key,
+    ];
+    children.forEach(_cancel);
+  }
+
+  void _kill(String id, Isolate isolate) {
+    isolate.addOnExitListener(_exits.sendPort, response: id);
+    isolate.kill(priority: Isolate.immediate);
   }
 
   /// Starts a job ([CoroutineTask]) or cancels one ([CoroutineDisposal]).
   ///
-  /// A disposal that arrives before its task (or while the task's isolate is
-  /// still spawning) is remembered so the task is cancelled instead of run.
+  /// A disposal that arrives while the task's isolate is still spawning marks
+  /// the job, so the isolate is killed as soon as it exists.
   @override
   Future<CoroutineResult<dynamic>> reduce(CoroutineMessage message) async {
     switch (message) {
       case CoroutineDisposal():
-        final job = _activeJobs.remove(message.id);
-        if (job != null) {
-          final (subIsolate, resultPort) = job;
-          subIsolate.kill(priority: Isolate.immediate);
-          // Closing the port makes any pending resultPort.first throw StateError,
-          // unblocking the task's reduce() so it can return a cancelled result.
-          resultPort.close();
-        } else {
-          _pendingCancels.add(message.id);
-        }
+        _cancel(message.id);
         return CoroutineResult.cancelled(message.id);
 
-      case CoroutineTask():
-        if (_pendingCancels.remove(message.id)) {
-          return CoroutineResult.cancelled(message.id);
-        }
+      case CoroutineTask(:final id, :final parentId):
+        if (_dying.contains(parentId)) return CoroutineResult.cancelled(id);
 
-        final resultPort = ReceivePort();
-        final subIsolate = await Isolate.spawn(
-          _runInSubIsolate,
-          _SubIsolateArgs(
-            message.compute,
-            resultPort.sendPort,
-            singletonSendPort,
-          ),
-        );
-
-        // A CoroutineDisposal may have arrived while spawning was in-flight.
-        if (_pendingCancels.remove(message.id)) {
-          subIsolate.kill(priority: Isolate.immediate);
-          resultPort.close();
-          return CoroutineResult.cancelled(message.id);
-        }
-
-        _activeJobs[message.id] = (subIsolate, resultPort);
-
+        final job = _jobs[id] = _Job(parentId);
         try {
-          final raw = await resultPort.first;
-          subIsolate.kill();
-          resultPort.close();
-          _activeJobs.remove(message.id);
-          if (raw is _ComputationError) {
-            return CoroutineResult.failed(
-              message.id,
-              raw.error,
-              raw.stackTrace,
-            );
+          final isolate = await Isolate.spawn(
+            _runInSubIsolate,
+            _SubIsolateArgs(
+              id,
+              message.compute,
+              job.resultPort.sendPort,
+              singletonSendPort,
+            ),
+          );
+          if (job.isCancelled) {
+            _kill(id, isolate);
+            return CoroutineResult.cancelled(id);
           }
-          return CoroutineResult(message.id, raw);
+          job.isolate = isolate;
+
+          final Object? raw = await job.resultPort.first;
+          isolate.kill();
+          if (raw is _ComputationError) {
+            return CoroutineResult.failed(id, raw.error, raw.stackTrace);
+          }
+          return CoroutineResult(id, raw);
         } on StateError {
-          // resultPort was closed by the CoroutineDisposal handler before the
-          // sub-isolate sent a result — treat this as a successful cancellation.
-          _activeJobs.remove(message.id);
-          return CoroutineResult.cancelled(message.id);
-        } catch (e) {
-          _activeJobs.remove(message.id);
-          rethrow;
+          if (!job.isCancelled) rethrow;
+          return CoroutineResult.cancelled(id);
+        } finally {
+          job.resultPort.close();
+          _jobs.remove(id);
         }
     }
   }
+}
+
+/// An unfinished coroutine.
+final class _Job {
+  final String? parentId;
+  final resultPort = ReceivePort();
+
+  /// `null` while the isolate is still being spawned.
+  Isolate? isolate;
+  bool isCancelled = false;
+
+  _Job(this.parentId);
 }
 
 /// Entry point executed inside each per-job sub-isolate.
@@ -106,6 +121,7 @@ final class CoroutineExecutor
 void _runInSubIsolate(_SubIsolateArgs args) async {
   // Bootstrap the sub-isolate so that nested coroutine() calls work.
   singletonSendPort = args.singletonPort;
+  currentJobId = args.jobId;
   await Bootstrapper.initialize();
   try {
     args.resultPort.send(await args.compute());
@@ -124,11 +140,17 @@ void _runInSubIsolate(_SubIsolateArgs args) async {
 }
 
 final class _SubIsolateArgs {
+  final String jobId;
   final FutureOr<dynamic> Function() compute;
   final SendPort resultPort;
   final SendPort? singletonPort;
 
-  const _SubIsolateArgs(this.compute, this.resultPort, this.singletonPort);
+  const _SubIsolateArgs(
+    this.jobId,
+    this.compute,
+    this.resultPort,
+    this.singletonPort,
+  );
 }
 
 final class _ComputationError {

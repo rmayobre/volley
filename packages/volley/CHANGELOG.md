@@ -1,3 +1,17 @@
+## Unreleased
+
+- Disposing a coroutine also cancels the coroutines it started that are still
+  running (native platforms).
+- `Bootstrapper.shutdown()` disposes every singleton even if one throws, and
+  finishes shutting down. It then throws the first such error, which native
+  platforms used to hide.
+- `actor()`, `coroutine()`, `Singleton.instance`, `Singleton.request` and
+  singleton channels throw an `UnsendableMessageException` for content that
+  can't cross isolates, instead of an `ArgumentError`.
+- Programs can exit after such a failure, or after simultaneous first calls to
+  `Singleton.instance`; both left a port open. Simultaneous calls now return the
+  same channel.
+
 ## 0.1.0
 
 - `Singleton.request<I, O, T>(build, message)`: sends one message to a

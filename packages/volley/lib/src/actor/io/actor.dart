@@ -26,7 +26,8 @@ import 'isolate_actor_entrypoint.dart';
 /// error. [Actor.closed] also completes (with `null`) after `dispose()`.
 ///
 /// [reducer] must be a top-level or static function. Closures that capture
-/// mutable state cannot be transferred across the isolate boundary.
+/// mutable state cannot be transferred across the isolate boundary, and one
+/// that holds an unsendable object fails with an [UnsendableMessageException].
 ///
 /// ```dart
 /// void main() async {
@@ -67,12 +68,22 @@ Future<Actor<I, O>> spawnActor<I extends Message, O extends Message>(
   );
   final errorPort = ReceivePort();
   final exitPort = ReceivePort();
-  final isolate = await Isolate.spawn(
-    entry,
-    arguments,
-    onError: errorPort.sendPort,
-    onExit: exitPort.sendPort,
-  );
+  final Isolate isolate;
+  try {
+    isolate = await Isolate.spawn(
+      entry,
+      arguments,
+      onError: errorPort.sendPort,
+      onExit: exitPort.sendPort,
+    );
+  } catch (error) {
+    // An open port would keep the program alive.
+    for (final port in [handshakePort, responsePort, errorPort, exitPort]) {
+      port.close();
+    }
+    if (error is! ArgumentError) rethrow;
+    throw UnsendableMessageException(reducer.runtimeType, error);
+  }
   final errors = errorPort.asBroadcastStream();
   final exits = exitPort.asBroadcastStream();
 

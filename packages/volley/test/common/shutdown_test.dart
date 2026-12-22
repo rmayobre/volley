@@ -19,6 +19,15 @@ final class Stateful extends SerializedSingleton<Count, Msg> {
   Count reduce(Msg event) => Count(++_calls);
 }
 
+final class BadDispose extends SerializedSingleton<Count, Msg>
+    implements Disposable {
+  @override
+  Count reduce(Msg event) => const Count(0);
+
+  @override
+  void dispose() => throw StateError('bad dispose');
+}
+
 void main() {
   group('Bootstrapper.shutdown', () {
     test('is a no-op when never initialized', () async {
@@ -56,6 +65,25 @@ void main() {
         expect(c.isCanceled, isTrue);
       },
     );
+
+    test('finishes, then reports a singleton that fails to dispose', () async {
+      await Singleton.request<Count, Msg, BadDispose>(
+        BadDispose.new,
+        const Msg(),
+      );
+      await expectLater(
+        Bootstrapper.shutdown(),
+        throwsA(
+          isA<StateError>().having((e) => e.message, 'message', 'bad dispose'),
+        ),
+      );
+
+      // Nothing is left to shut down, and starting again works.
+      await Bootstrapper.shutdown();
+      await Bootstrapper.initialize();
+      expect(await coroutine(() => 1).result, 1);
+      await Bootstrapper.shutdown();
+    });
 
     test('singletons start from scratch after a restart', () async {
       Future<int> call() async {

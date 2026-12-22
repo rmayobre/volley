@@ -37,6 +37,15 @@ final class Tracked extends SerializedSingleton<Out, Cmd>
   }
 }
 
+final class BadDispose extends SerializedSingleton<Out, Cmd>
+    implements Disposable {
+  @override
+  Out reduce(Cmd event) => const Out();
+
+  @override
+  void dispose() => throw StateError('bad dispose');
+}
+
 Future<Directory> _packageRoot() async {
   final uri = await Isolate.resolvePackageUri(
     Uri.parse('package:volley/volley.dart'),
@@ -96,6 +105,16 @@ void main() {
     });
   });
 
+  test('failed and simultaneous calls leave no port open', () async {
+    final r = await _run('exits_after_failures.dart', Duration(seconds: 60));
+    expect(r.exitCode, 0, reason: r.output);
+    expect(r.output, contains('same channel: true'));
+    for (final name in ['actor', 'request', 'coroutine', 'send']) {
+      expect(r.output, contains('$name failed'));
+    }
+    expect(r.output, contains('shut down'));
+  });
+
   group('Bootstrapper.shutdown', () {
     setUp(() => Bootstrapper.initialize());
     tearDown(() => Bootstrapper.shutdown());
@@ -112,6 +131,21 @@ void main() {
       expect(File(marker).existsSync(), isFalse);
 
       await Bootstrapper.shutdown();
+      expect(File(marker).readAsStringSync(), 'disposed');
+    });
+
+    test('disposes the other singletons when one dispose throws', () async {
+      final dir = Directory.systemTemp.createTempSync('volley_shutdown_');
+      addTearDown(() => dir.deleteSync(recursive: true));
+      final marker = '${dir.path}/marker';
+
+      await Singleton.request<Out, Cmd, BadDispose>(
+        BadDispose.new,
+        const Cmd(),
+      );
+      await Singleton.request<Out, Cmd, Tracked>(Tracked.new, Cmd(marker));
+
+      await expectLater(Bootstrapper.shutdown(), throwsStateError);
       expect(File(marker).readAsStringSync(), 'disposed');
     });
 

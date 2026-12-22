@@ -27,6 +27,21 @@ void main() {
       expect(count, 2);
     });
 
+    test('disposes the rest when a member throws', () async {
+      final log = <String>[];
+      final group = Disposables([
+        Disposable(() => throw StateError('sync')),
+        Disposable(() => log.add('sync')),
+        Disposable(() async => throw ArgumentError('async')),
+        Disposable(() async {
+          await Future.delayed(const Duration(milliseconds: 10));
+          log.add('async');
+        }),
+      ]);
+      await expectLater(group.dispose(), throwsStateError);
+      expect(log, ['sync', 'async']);
+    });
+
     test('handles an empty collection', () async {
       await Disposable.iterables(const []).dispose();
     });

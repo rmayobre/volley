@@ -1,3 +1,8 @@
+## Unreleased
+
+- `Disposables.dispose` disposes every member even if one throws synchronously,
+  then reports the first error.
+
 ## 0.1.0
 
 - `Message`, `DistinctMessage` (UUIDv4 `id`), `MapEncodableMessage` and the

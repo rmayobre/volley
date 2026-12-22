@@ -69,6 +69,9 @@ final class Bootstrapper {
   ///
   /// Actors are not touched: dispose them yourself.
   ///
+  /// If a singleton's `dispose()` throws, the others are still disposed and the
+  /// shutdown still finishes; then the first such error is thrown.
+  ///
   /// Afterwards [initialize] may be called again; singletons then start from
   /// scratch in a new host. Only the isolate that called [initialize] first
   /// (normally the main isolate) owns the host and may shut it down.
@@ -94,7 +97,7 @@ final class Bootstrapper {
 
     final replyPort = ReceivePort();
     singletonSendPort?.send(SingletonShutdown(replyTo: replyPort.sendPort));
-    await replyPort.first.timeout(
+    final reply = await replyPort.first.timeout(
       const Duration(seconds: 5),
       onTimeout: () => null,
     );
@@ -105,5 +108,12 @@ final class Bootstrapper {
     _host = null;
     singletonSendPort = null;
     _initialization = null;
+
+    if (reply is SingletonFailure) {
+      Error.throwWithStackTrace(
+        reply.error,
+        StackTrace.fromString(reply.stackTrace),
+      );
+    }
   }
 }

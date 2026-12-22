@@ -13,13 +13,22 @@ final _instances = <Type, Singleton<dynamic, dynamic>>{};
 final _channels = <Type, Channel<dynamic, dynamic>>{};
 
 /// Disposes every [Disposable] singleton and forgets all instances, so the
-/// next `Singleton.instance` builds them from scratch.
+/// next `Singleton.instance` builds them from scratch. If some fail, the first
+/// error is thrown once all have been disposed.
 Future<void> disposeSingletons() async {
   final instances = _instances.values.toList();
   _instances.clear();
   _channels.clear();
+  (Object, StackTrace)? failure;
   for (final instance in instances) {
-    if (instance case final Disposable d) await d.dispose();
+    try {
+      if (instance case final Disposable d) await d.dispose();
+    } catch (e, st) {
+      failure ??= (e, st);
+    }
+  }
+  if (failure case (final error, final stackTrace)) {
+    Error.throwWithStackTrace(error, stackTrace);
   }
 }
 
