@@ -1,3 +1,10 @@
+## Unreleased
+
+- `Pool` throws a `RangeError` for a size below 1. Such a pool made every
+  `execute` wait forever.
+- `use` passes its callback the resource's own type instead of `Disposable`, so
+  no cast is needed.
+
 ## 0.1.0
 
 - `Message`, `DistinctMessage` (UUIDv4 `id`), `MapEncodableMessage` and the

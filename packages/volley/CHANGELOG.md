@@ -1,3 +1,10 @@
+## Unreleased
+
+- Web: replies an actor sends before anyone listens to `messages` are kept for
+  the first listener, as on native platforms. They used to be dropped.
+- Web: `Bootstrapper.shutdown()` ends the `messages` stream of singleton
+  channels, as on native platforms.
+
 ## 0.1.0
 
 - `Singleton.request<I, O, T>(build, message)`: sends one message to a

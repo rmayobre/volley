@@ -57,6 +57,14 @@ void main() {
       },
     );
 
+    test('ends the messages stream of singleton channels', () async {
+      final ch = await Singleton.instance<Count, Msg, Stateful>(Stateful.new);
+      final done = expectLater(ch.messages, emitsDone);
+      await Bootstrapper.shutdown();
+      await done.timeout(const Duration(seconds: 5));
+      ch.send(const Msg()); // dropped, like sending to a stopped host
+    });
+
     test('singletons start from scratch after a restart', () async {
       Future<int> call() async {
         final ch = await Singleton.instance<Count, Msg, Stateful>(Stateful.new);

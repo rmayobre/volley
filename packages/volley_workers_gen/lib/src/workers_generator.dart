@@ -26,12 +26,16 @@ final class WorkersGenerator extends Generator {
   /// each spawn/launch function so workers can reach the page's singletons.
   String _registrations = '';
 
+  /// How to write types in the library being generated.
+  late TypeNames _names;
+
   /// Returns the body of `<source>.gen.dart` for [library], or `null` when it
   /// has nothing annotated. Singletons are generated first so the spawn and
   /// launch functions can register them.
   @override
   String? generate(LibraryReader library, BuildStep buildStep) {
     final out = <String>[];
+    _names = TypeNames(library.element);
 
     for (final annotated in library.annotatedWith(encodableChecker)) {
       out.add(_message(annotated.element));
@@ -90,7 +94,7 @@ final class WorkersGenerator extends Generator {
         element: element,
       );
     }
-    final codec = Codec();
+    final codec = Codec(_names);
     final toMap = <String>[];
     final args = <String>[];
     try {
@@ -173,7 +177,7 @@ $name ${prefix}FromMap(Map<String, Object?> map) => $name(
     }
     final input = base.first.typeArguments[1];
     final output = base.first.typeArguments[0];
-    final codec = Codec();
+    final codec = Codec(_names);
     final String decodeIn, encodeIn, decodeOut, encodeOut;
     try {
       decodeIn = codec.decode(input, 'wire');
@@ -183,8 +187,8 @@ $name ${prefix}FromMap(Map<String, Object?> map) => $name(
     } on UnsupportedWorkerType catch (e) {
       throw InvalidGenerationSourceError(e.message, element: element);
     }
-    final i = input.getDisplayString();
-    final o = output.getDisplayString();
+    final i = _names.of(input);
+    final o = _names.of(output);
     final key = '${element.library.uri}#$name';
     final register = 'register$name';
     return (
@@ -242,7 +246,7 @@ Future<$o> request$name($i message) {
         );
       }
     }
-    final codec = Codec();
+    final codec = Codec(_names);
     final String encodeInput, decodeInput, encodeOutput, decodeOutput;
     try {
       encodeInput = codec.encode(input, 'message');
@@ -252,8 +256,8 @@ Future<$o> request$name($i message) {
     } on UnsupportedWorkerType catch (e) {
       throw InvalidGenerationSourceError(e.message, element: function);
     }
-    final i = input.getDisplayString();
-    final o = output.getDisplayString();
+    final i = _names.of(input);
+    final o = _names.of(output);
     final upper = _capitalize(name);
     return '''
 /// Starts `$name` as an actor: an isolate on the VM, a web worker on the web
@@ -295,7 +299,7 @@ void ${name}WorkerMain() => runActorWorker<$o, $i>(
       );
     }
     final result = _unwrap(function.returnType);
-    final codec = Codec();
+    final codec = Codec(_names);
     final signature = <String>[];
     final callArgs = <String>[];
     final encodedArgs = <String>[];
@@ -305,7 +309,7 @@ void ${name}WorkerMain() => runActorWorker<$o, $i>(
       for (var index = 0; index < parameters.length; index++) {
         final parameter = parameters[index];
         final argument = 'arg$index';
-        signature.add('${parameter.type.getDisplayString()} $argument');
+        signature.add('${_names.of(parameter.type)} $argument');
         callArgs.add(argument);
         encodedArgs.add(codec.encode(parameter.type, argument));
         decodedArgs.add(codec.decode(parameter.type, 'args[$index]'));
@@ -315,7 +319,7 @@ void ${name}WorkerMain() => runActorWorker<$o, $i>(
     } on UnsupportedWorkerType catch (e) {
       throw InvalidGenerationSourceError(e.message, element: function);
     }
-    final r = result.getDisplayString();
+    final r = _names.of(result);
     final upper = _capitalize(name);
     final params = [...signature, "{String workerScript = '$name.worker.js'}"];
     return '''

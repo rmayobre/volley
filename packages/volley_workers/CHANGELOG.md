@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Web: replies an actor sends before anyone listens to `messages` are kept for
+  the first listener, as on the VM. They used to be dropped.
+
 ## 0.1.0
 
 - Annotations `@actor`, `@coroutine`, `@encodable` and `@singleton`, read by
