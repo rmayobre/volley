@@ -16,6 +16,8 @@ export 'coroutine_message.dart' show Computation;
 /// or a closure that captures only sendable values, and its result must be
 /// sendable. On the web it runs on the main thread.
 ///
+/// `Bootstrapper.initialize()` must have completed before the first call.
+///
 /// [Coroutine.result] completes with the return value, or with the error
 /// [compute] threw. Disposing a running coroutine cancels it and fails
 /// `result` with a `CoroutineDisposedException`. Coroutines may start further

@@ -48,16 +48,28 @@ reducers. If the reducer throws, the actor closes itself and `Actor.closed` comp
 with the error (`null` after a normal `dispose()`).
 
 ```dart
-String echo(String message) => message;
+import 'package:volley/volley.dart';
+
+final class Text implements Message {
+  final String value;
+  const Text(this.value);
+}
+
+Text shout(Text message) => Text(message.value.toUpperCase());
 
 void main() async {
-  await Bootstrapper.initialize();
-  final a = await actor<String, String>(echo);
-  a.channel.messages.listen(print);
-  a.channel.send('hello'); // prints: hello
+  final a = await actor<Text, Text>(shout);
+  final reply = a.channel.messages.first;
+  a.channel.send(const Text('hello'));
+  print((await reply).value); // prints: HELLO
+
   await a.dispose();
+  await Bootstrapper.shutdown(); // lets the program exit
 }
 ```
+
+Both types must implement `Message`, so wrap plain values such as a `String` in
+a message class.
 
 **`reducer` must be a top-level or static function** — a closure capturing
 mutable state can't be transferred across the isolate boundary.
@@ -130,10 +142,11 @@ share a singleton), use `Singleton.request` instead. It sends one message and
 returns the reply to that call, in order for a `SerializedSingleton`:
 
 ```dart
-final total = await Singleton.request<CounterState, CounterEvent, Counter>(
+final state = await Singleton.request<CounterState, CounterEvent, Counter>(
   Counter.new,
-  Add(2),
+  const Increment(),
 );
+print(state.count);
 ```
 
 An error thrown by `reduce` completes the returned future with that error.
@@ -169,6 +182,24 @@ and a worker actor.
 `stub/` (throws `UnimplementedError`), `io/` (real isolates), `web/` (an
 in-process implementation on the main thread) — selected at compile time with
 a conditional export (`dart.library.io` / `dart.library.js_interop`).
+
+## Platform differences
+
+The API is the same everywhere, but the web has no isolates, so this package
+runs everything there on the main thread:
+
+| | Native (VM) | Web |
+|---|---|---|
+| Actors and coroutines | their own isolate, in parallel | the main thread; heavy work blocks the page |
+| Singletons | a shared host isolate | the main thread |
+| Messages | copied, so changes made after sending aren't seen | passed by reference |
+| Reducers and computations | must be sendable to an isolate | any closure works |
+| Disposing a running coroutine | kills the work | the work runs to its end and its result is dropped |
+| Error that closed an actor (`Actor.closed`) | a `RemoteError` describing it | the original error object |
+| Program exit | needs `Bootstrapper.shutdown()` | not applicable |
+
+Write to the stricter native rules and the same code works on both. For real
+parallelism in the browser, use [`volley_workers`](../volley_workers).
 
 ## Testing
 

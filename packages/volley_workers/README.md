@@ -5,6 +5,14 @@ Web Worker backed actors and coroutines for [volley](../volley), built on the
 `volley`. Use it with [`volley_workers_gen`](../volley_workers_gen), which
 generates the plumbing from annotated functions.
 
+## Install
+
+```
+dart pub add volley_workers dev:volley_workers_gen dev:build_runner
+```
+
+## Usage
+
 ```dart
 import 'package:volley_workers/volley_workers.dart';
 
@@ -68,7 +76,37 @@ final class Counter extends SerializedSingleton<Total, Add> { ... }
 Future<Total> accumulate(Add add) => requestCounter(add);
 ```
 
-See `example/` and `test/` (browser tests need the worker scripts compiled first
-and must be run from this directory: `dart test -p chrome test/web`).
+## Errors
+
+- **Actor:** if the function throws, the actor closes and `Actor.closed`
+  completes with the error.
+- **Coroutine:** if the function throws, `result` fails with the error.
+- **Singleton:** if `reduce` throws, the future from `request<Name>` fails and
+  the singleton keeps running.
+
+Errors that cross a web worker boundary arrive as a `StateError` holding the
+original error's text, without its type or stack trace. Don't rely on catching
+a specific exception type if the code also runs on the web; return failures you
+need to tell apart as part of the message.
+
+A missing worker script makes `spawn<Name>()` or `result` fail with a
+`StateError`. Sending an actor a message that can't cross the boundary throws an
+`UnsendableMessageException`; for a coroutine, `result` fails with it.
+
+## WebAssembly
+
+Compiling the page with `dart2wasm` (`flutter build web --wasm`) is not
+supported yet: numbers returned by a worker fail to decode. Use the default
+JavaScript build.
+
+## Examples and tests
+
+See `example/` and `test/`. The browser tests load compiled worker scripts and
+must be run from this directory:
+
+```
+tool/build_test_workers.sh
+dart test -p chrome test/web
+```
 
 See the [architecture overview](../../docs/architecture.md).
