@@ -1,5 +1,17 @@
 ## Unreleased
 
+- `Singleton.onUncaughtError`: override it to handle errors that nothing
+  catches, such as one thrown in a timer. By default they are reported as
+  uncaught to the main isolate. They used to stop the singleton host, which left
+  every later singleton call and coroutine hanging.
+- Each singleton runs in its own error zone. Awaiting a future that was created
+  outside the singleton never completes if that future fails.
+- Calls that wait for a singleton fail with a `SingletonHostStoppedException`
+  when `Bootstrapper.shutdown()` runs or the singleton host dies. They used to
+  hang and keep the program running. After the host died, `initialize()` starts
+  a new one.
+- A coroutine started inside an actor fails when `Bootstrapper.shutdown()`
+  cancels it. It used to hang.
 - Disposing a coroutine also cancels the coroutines it started that are still
   running (native platforms).
 - A coroutine fails when its isolate dies before returning a result: with a

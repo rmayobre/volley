@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:volley_api/volley_api.dart';
 
 import '../init/bootstrapper.dart';
+import '../singleton/singleton_host_stopped_exception.dart';
 import 'coroutine_impl.dart';
 import 'coroutine_message.dart';
 import 'coroutine_result.dart';
@@ -21,7 +22,8 @@ export 'coroutine_message.dart' show Computation;
 ///
 /// [Coroutine.result] completes with the return value, or with the error
 /// [compute] threw. Disposing a running coroutine cancels it and fails
-/// `result` with a `CoroutineDisposedException`. Coroutines may start further
+/// `result` with a `CoroutineDisposedException`. If the singleton host stops,
+/// `result` fails with a [SingletonHostStoppedException]. Coroutines may start further
 /// coroutines; on native platforms, disposing one also cancels those it started
 /// that are still running.
 ///
@@ -38,8 +40,11 @@ Coroutine<R> coroutine<R>(Computation<R> compute) {
   subscription = channel.messages.listen((message) {
     if (message.id != job.id) return;
     subscription?.cancel();
-    if (message.isCancelled) return;
-    if (message.isFailed) {
+    if (message.isCancelled) {
+      // Already settled if it was disposed here; otherwise the executor
+      // cancelled it, because the host is shutting down.
+      impl.completeError(const CoroutineDisposedException());
+    } else if (message.isFailed) {
       impl.completeError(
         message.error!,
         message.stackTrace == null
@@ -49,7 +54,8 @@ Coroutine<R> coroutine<R>(Computation<R> compute) {
     } else {
       impl.complete(message.value as R);
     }
-  });
+    // The channel closes when the host, which runs the executor, stops.
+  }, onDone: () => impl.completeError(const SingletonHostStoppedException()));
 
   // Cancel the subscription once the result settles (normal completion or
   // CoroutineDisposedException), so we don't leave a dangling listener.

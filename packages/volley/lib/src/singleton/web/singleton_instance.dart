@@ -3,17 +3,19 @@ import 'dart:async';
 import 'package:volley_api/volley_api.dart';
 
 import '../singleton.dart';
+import '../singleton_host_stopped_exception.dart';
+import '../singleton_zone.dart';
 
 /// Shallow web implementation of [Singleton.instance].
 ///
 /// There are no isolates on the web, so there is nothing to route across:
 /// the [Singleton] instance is built once and kept in-process, and [reduce]
 /// runs directly on the caller's thread.
-final _instances = <Type, Singleton<dynamic, dynamic>>{};
+final _instances = <Type, ZonedSingleton>{};
 final _channels = <Type, Channel<dynamic, dynamic>>{};
 
 /// Ends the `messages` stream of every singleton channel, as on the VM.
-/// Later messages sent on them are dropped.
+/// Requests still waiting for a reply fail, and later messages are dropped.
 void closeSingletonChannels() {
   for (final channel in _channels.values) {
     (channel as _WebSingletonChannel).close();
@@ -29,10 +31,9 @@ Future<void> disposeSingletons() async {
   _instances.clear();
   (Object, StackTrace)? failure;
   for (final instance in instances) {
-    try {
-      if (instance case final Disposable d) await d.dispose();
-    } catch (e, st) {
-      failure ??= (e, st);
+    final outcome = await instance.dispose();
+    if (outcome.error case final error?) {
+      failure ??= (error, outcome.stackTrace!);
     }
   }
   if (failure case (final error, final stackTrace)) {
@@ -48,7 +49,7 @@ Future<Channel<I, O>> singletonInstance<
   final cached = _channels[T];
   if (cached != null) return cached as Channel<I, O>;
 
-  final instance = _instances.putIfAbsent(T, build) as T;
+  final instance = _instances.putIfAbsent(T, () => ZonedSingleton(build));
   final channel = _WebSingletonChannel<I, O>(instance);
   _channels[T] = channel;
   return channel;
@@ -65,8 +66,11 @@ Future<I> singletonRequest<
 
 final class _WebSingletonChannel<I extends Message, O extends Message>
     implements Channel<I, O> {
-  final Singleton<I, O> _singleton;
+  final ZonedSingleton _singleton;
   final _controller = StreamController<I>.broadcast();
+
+  /// Requests that haven't been answered yet.
+  final _requests = <Completer<I>>{};
 
   _WebSingletonChannel(this._singleton);
 
@@ -76,35 +80,56 @@ final class _WebSingletonChannel<I extends Message, O extends Message>
   /// The tail of the queue of pending messages (serialized singletons only).
   Future<void> _queue = Future<void>.value();
 
-  void close() => _controller.close();
+  void close() {
+    _controller.close();
+    for (final request in _requests) {
+      request.completeError(
+        const SingletonHostStoppedException(),
+        StackTrace.current,
+      );
+    }
+    _requests.clear();
+  }
 
-  Future<void> _handle(O message) async {
-    if (_controller.isClosed) return;
-    try {
-      final reply = await _singleton.reduce(message);
-      if (!_controller.isClosed) _controller.add(reply);
-    } catch (e, st) {
-      if (!_controller.isClosed) _controller.addError(e, st);
+  /// Runs [message] through the singleton, honouring serialization, and passes
+  /// what it did to [onOutcome]. Does nothing once the channel is closed.
+  void _handle(O message, void Function(Outcome outcome) onOutcome) {
+    Future<void> run() async {
+      if (_controller.isClosed) return;
+      final outcome = await _singleton.reduce(message);
+      if (!_controller.isClosed) onOutcome(outcome);
+    }
+
+    if (_singleton.isSerialized) {
+      _queue = _queue.then((_) => run());
+    } else {
+      scheduleMicrotask(run);
     }
   }
 
-  /// Runs [message] through the singleton, honouring serialization, and
-  /// returns its own result.
+  /// Sends [message] and returns its own result.
   Future<I> request(O message) {
-    if (_singleton is SerializedSingleton) {
-      final result = _queue.then<I>((_) => _singleton.reduce(message));
-      _queue = result.then<void>((_) {}, onError: (Object _) {});
-      return result;
-    }
-    return Future<I>.microtask(() => _singleton.reduce(message));
+    final request = Completer<I>();
+    _requests.add(request);
+    _handle(message, (outcome) {
+      _requests.remove(request);
+      if (outcome.error case final error?) {
+        request.completeError(error, outcome.stackTrace);
+      } else {
+        request.complete(outcome.value as I);
+      }
+    });
+    return request.future;
   }
 
   @override
   void send(O message) {
-    if (_singleton is SerializedSingleton) {
-      _queue = _queue.then((_) => _handle(message));
-    } else {
-      scheduleMicrotask(() => _handle(message));
-    }
+    _handle(message, (outcome) {
+      if (outcome.error case final error?) {
+        _controller.addError(error, outcome.stackTrace);
+      } else {
+        _controller.add(outcome.value as I);
+      }
+    });
   }
 }

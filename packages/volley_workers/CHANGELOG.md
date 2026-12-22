@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Exports `SingletonHostStoppedException`.
 - Web: a worker script that loads but never becomes ready fails with a
   `TimeoutException` instead of hanging. `workerStartupTimeout` sets the limit
   (30 seconds by default).

@@ -28,11 +28,17 @@ void main() async {
 
 On native platforms the shared singleton host runs in its own isolate, which
 keeps the process alive after `main` returns. `Bootstrapper.shutdown()` stops
-it: it fails unfinished coroutines with a `CoroutineDisposedException`, calls
+it: it fails unfinished coroutines with a `CoroutineDisposedException` and
+waiting singleton calls with a `SingletonHostStoppedException`, calls
 `dispose()` on every singleton that implements `Disposable`, and stops the
 host. Dispose your actors yourself first. After `shutdown()` you may call
 `initialize()` again; singletons then start from scratch. Only the isolate that
-called `initialize()` first (normally the main one) can shut down.
+called `initialize()` first (normally the main one) can shut down. Actors that
+are still running can't use singletons or coroutines anymore; create new ones.
+
+If the host dies by itself, for example because a singleton calls
+`Isolate.exit()`, the same exception is thrown and the next `initialize()` or
+singleton call in the main isolate starts a new host.
 
 ## The three primitives
 
@@ -154,6 +160,26 @@ print(state.count);
 ```
 
 An error thrown by `reduce` completes the returned future with that error.
+
+Errors that nothing catches, such as one thrown in a timer the singleton
+started, have no caller to go to. Override `onUncaughtError` to clean up after
+them. The singleton and all others keep running:
+
+```dart
+@override
+void onUncaughtError(Object error, StackTrace stackTrace) {
+  _timer?.cancel();
+  _count = 0;
+}
+```
+
+Without an override, the error is reported as uncaught to the main isolate (or
+the page on the web), which ends a plain Dart program unless something handles
+it there.
+
+Every singleton runs in its own error zone for this. Create the futures it
+awaits inside the singleton: one that was created elsewhere, such as in a global
+variable, never completes for the singleton if it fails.
 
 Pick the flavour that matches how `reduce` uses `await`:
 

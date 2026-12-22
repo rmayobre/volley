@@ -29,6 +29,9 @@ final class IsolateActor<I extends Message, O extends Message>
   final ReceivePort _errorPort;
   final ReceivePort _exitPort;
   final _closed = Completer<Object?>();
+
+  /// Receives errors that don't end the isolate. `null` if they all do.
+  final void Function(Object error)? _onUncaughtError;
   Object? _error;
 
   /// [errors] and [exits] are broadcast views of [errorPort] and [exitPort],
@@ -41,9 +44,18 @@ final class IsolateActor<I extends Message, O extends Message>
     required ReceivePort exitPort,
     required Stream<dynamic> errors,
     required Stream<dynamic> exits,
+    void Function(Object error)? onUncaughtError,
   }) : _errorPort = errorPort,
-       _exitPort = exitPort {
-    errors.listen((message) => _error ??= isolateError(message));
+       _exitPort = exitPort,
+       _onUncaughtError = onUncaughtError {
+    errors.listen((message) {
+      final error = isolateError(message);
+      if (_onUncaughtError case final report?) {
+        report(error);
+      } else {
+        _error ??= error;
+      }
+    });
     exits.listen((_) => _close());
   }
 

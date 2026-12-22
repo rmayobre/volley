@@ -8,7 +8,11 @@
 library;
 
 export 'package:volley/volley.dart'
-    show ConcurrentSingleton, SerializedSingleton, Singleton;
+    show
+        ConcurrentSingleton,
+        SerializedSingleton,
+        Singleton,
+        SingletonHostStoppedException;
 export 'package:volley_api/volley_api.dart';
 
 export 'src/annotations.dart';

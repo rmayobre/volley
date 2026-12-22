@@ -115,6 +115,14 @@ void main() {
     expect(r.output, contains('shut down'));
   });
 
+  test('requests in flight do not keep the program running', () async {
+    final r = await _run('exits_with_requests.dart', Duration(seconds: 60));
+    expect(r.exitCode, 0, reason: r.output);
+    expect(r.output, contains('main request failed'));
+    expect(r.output, contains('build failed'));
+    expect(r.output, contains('shut down'));
+  });
+
   group('Bootstrapper.shutdown', () {
     setUp(() => Bootstrapper.initialize());
     tearDown(() => Bootstrapper.shutdown());

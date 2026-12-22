@@ -19,6 +19,12 @@ final class Stateful extends SerializedSingleton<Count, Msg> {
   Count reduce(Msg event) => Count(++_calls);
 }
 
+/// Never replies.
+final class Stuck extends SerializedSingleton<Count, Msg> {
+  @override
+  Future<Count> reduce(Msg event) => Completer<Count>().future;
+}
+
 final class BadDispose extends SerializedSingleton<Count, Msg>
     implements Disposable {
   @override
@@ -65,6 +71,22 @@ void main() {
         expect(c.isCanceled, isTrue);
       },
     );
+
+    test('fails requests that are waiting for a reply', () async {
+      Future<Count> call() =>
+          Singleton.request<Count, Msg, Stuck>(Stuck.new, const Msg());
+      final failures = [
+        for (var i = 0; i < 2; i++)
+          expectLater(
+            call().timeout(const Duration(seconds: 10)),
+            throwsA(isA<SingletonHostStoppedException>()),
+          ),
+      ];
+      await Singleton.request<Count, Msg, Stateful>(Stateful.new, const Msg());
+
+      await Bootstrapper.shutdown();
+      await Future.wait(failures);
+    });
 
     test('finishes, then reports a singleton that fails to dispose', () async {
       await Singleton.request<Count, Msg, BadDispose>(

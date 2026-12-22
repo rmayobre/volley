@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:volley_api/volley_api.dart';
 
 import '../init/bootstrapper.dart';
+import 'singleton_host_stopped_exception.dart';
 import 'singleton_instance.dart' as impl;
 
 /// A stateful reducer with exactly one live instance per subtype, shared
@@ -43,6 +44,9 @@ import 'singleton_instance.dart' as impl;
 /// channel sees every reply and every error for that singleton, whichever
 /// caller sent the message.
 ///
+/// An error that [reduce] doesn't throw itself, for example one thrown in a
+/// timer it started, goes to [onUncaughtError].
+///
 /// A [reduce] with no `await` in it can never overlap with itself, so for such
 /// reducers both flavours behave identically.
 ///
@@ -70,6 +74,40 @@ sealed class Singleton<I extends Message, O extends Message> {
   /// [I] is what callers receive and [O] is what callers send.
   FutureOr<I> reduce(O event);
 
+  /// Called when this singleton causes an error that nothing catches: one
+  /// thrown in a timer, a stream listener or a future that isn't awaited.
+  ///
+  /// Override it to clean up or reset state. It runs where the singleton lives,
+  /// so it can use the singleton's fields. The singleton stays in use
+  /// afterwards. Errors thrown by [reduce] don't come here; the caller gets
+  /// those.
+  ///
+  /// By default the error is reported as uncaught to the isolate that started
+  /// the singleton host, normally the main one, or to the page on the web. An
+  /// override can do the same with
+  /// `super.onUncaughtError(error, stackTrace)`. An error thrown by an
+  /// override is reported that way too.
+  ///
+  /// Each singleton runs in its own error zone to make this possible. As with
+  /// any error zone, awaiting a future that was created outside the singleton
+  /// (such as one in a global variable) never completes if that future fails.
+  /// The error is reported as uncaught where the future was created.
+  ///
+  /// ```dart
+  /// final class Feed extends SerializedSingleton<Status, FeedCommand> {
+  ///   Timer? _poll;
+  ///
+  ///   @override
+  ///   void onUncaughtError(Object error, StackTrace stackTrace) {
+  ///     _poll?.cancel();
+  ///     _poll = null;
+  ///   }
+  ///   // ...
+  /// }
+  /// ```
+  void onUncaughtError(Object error, StackTrace stackTrace) =>
+      Zone.current.handleUncaughtError(error, stackTrace);
+
   /// Returns the shared [Channel] for the [Singleton] subtype [T], building
   /// it via [build] on first access. Subsequent calls with the same [T]
   /// return the cached channel and ignore [build].
@@ -91,7 +129,9 @@ sealed class Singleton<I extends Message, O extends Message> {
   /// to every listener, the reply here is matched to this request, so
   /// concurrent callers (for example several web workers) cannot receive each
   /// other's results. Errors thrown by [reduce] complete the returned future
-  /// with that error.
+  /// with that error. If the host stops first, for example because of
+  /// `Bootstrapper.shutdown()`, it fails with a
+  /// [SingletonHostStoppedException].
   static Future<I> request<
     I extends Message,
     O extends Message,
