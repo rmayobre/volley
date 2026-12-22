@@ -62,9 +62,13 @@ Convertible types: `null`, `bool`, `int`, `double`, `num`, `String`,
 `MapEncodableMessage` classes that provide `fromMap`. `Object` and `dynamic`
 pass through unchecked.
 
+Codecs are private to the library that declares the class, so an `@encodable`
+class must be in the same library as the workers and messages that use it.
+
 Known limits: contents of `Object`/`dynamic` are only validated at runtime
 (`postMessage` throws, surfaced as `UnsendableMessageException`); `int` values
-above 2^53 lose precision on the web; fields that are not constructor
+above 2^53 lose precision on the web; `DateTime` crosses as whole milliseconds
+in local time, so microseconds and the UTC flag are lost; fields that are not constructor
 parameters are ignored. The stricter web rules are enforced on the VM too, so
 the same code works on both.
 
@@ -183,7 +187,7 @@ worker                                 page
 | --- | --- |
 | `volley_workers_gen/test` | Builder output and validation errors, via `build_test`. |
 | `volley_workers/test/vm` | Generated actor and coroutine on isolates. |
-| `volley_workers/test/web` | Generated actor, coroutine and the singleton bridge in Chrome. Needs the worker scripts compiled first (see the test file) and must be run from `packages/volley_workers`: `dart test -p chrome test/web`. |
+| `volley_workers/test/web` | Generated actor, coroutine and the singleton bridge in Chrome. Needs the worker scripts compiled first (`tool/build_test_workers.sh`) and must be run from `packages/volley_workers`: `dart test -p chrome test/web`. |
 
 `example/workers.gen.dart` is checked in so the example and tests compile
 without running the builder.
@@ -196,4 +200,5 @@ without running the builder.
 - Coroutines accept required positional parameters only.
 - Generated `@encodable` codecs are top-level functions, not methods, so
   messages do not implement `MapEncodableMessage` automatically.
-- No CI exists yet to compile the worker scripts before browser tests.
+- Builds of the page with `dart2wasm` are not supported yet: numbers that come
+  back from a worker fail to decode.

@@ -72,6 +72,9 @@ error handling, ordering guarantees and shutdown.
   but nothing runs in parallel. Use `volley_workers` to run actors and
   coroutines in real Web Workers.
 
+The [`volley` README](packages/volley/README.md#platform-differences) lists how
+the two differ.
+
 ## Working in this repository
 
 This is a Dart workspace. From the repository root:
@@ -89,4 +92,5 @@ Each package's `dart_test.yaml` runs tests on the VM and in Chrome. Tests in
 implementations (selected with `@TestOn`). Use `dart test -p vm` where no
 browser is installed.
 
-See the [architecture overview](docs/architecture.md).
+See the [architecture overview](docs/architecture.md) and
+[CONTRIBUTING.md](CONTRIBUTING.md).
