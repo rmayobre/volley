@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Web: a worker script that loads but never becomes ready fails with a
+  `TimeoutException` instead of hanging. `workerStartupTimeout` sets the limit
+  (30 seconds by default).
 - Web: replies an actor sends before anyone listens to `messages` are kept for
   the first listener, as on the VM. They used to be dropped.
 

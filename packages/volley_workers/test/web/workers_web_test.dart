@@ -1,7 +1,10 @@
 @TestOn('browser')
 library;
 
+import 'dart:async';
+
 import 'package:test/test.dart';
+import 'package:volley_workers/volley_workers.dart';
 
 import '../../example/workers.dart';
 
@@ -39,6 +42,31 @@ void main() {
     final second = a.channel.messages.first;
     a.channel.send(const Add(10));
     expect((await second).value, 18);
+  });
+
+  group('a worker script that never becomes ready', () {
+    // An empty script: it loads, but never calls a WorkerMain.
+    const silent = 'data:text/javascript,';
+
+    setUp(() {
+      final limit = workerStartupTimeout;
+      addTearDown(() => workerStartupTimeout = limit);
+      workerStartupTimeout = const Duration(milliseconds: 200);
+    });
+
+    test('fails to spawn an actor', () async {
+      await expectLater(
+        spawnEcho(workerScript: silent),
+        throwsA(isA<TimeoutException>()),
+      );
+    });
+
+    test('fails the result of a coroutine', () async {
+      await expectLater(
+        launchSum([1], 0, workerScript: silent).result,
+        throwsA(isA<TimeoutException>()),
+      );
+    });
   });
 
   test('replies sent before anyone listens are kept', () async {

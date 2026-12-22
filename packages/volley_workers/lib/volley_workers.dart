@@ -12,5 +12,6 @@ export 'package:volley/volley.dart'
 export 'package:volley_api/volley_api.dart';
 
 export 'src/annotations.dart';
+export 'src/startup_timeout.dart';
 export 'src/worker_runtime.dart';
 export 'src/singleton_registry.dart' show registerSingleton;

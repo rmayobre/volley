@@ -24,12 +24,18 @@ final class Bootstrapper {
 
   /// Disposes unfinished coroutines and resets so [initialize] can run again.
   /// (There is no background host on the web, so nothing else needs stopping.)
+  ///
+  /// If a singleton's `dispose()` throws, the others are still disposed and the
+  /// first such error is thrown at the end.
   static Future<void> shutdown() async {
     if (_initialization == null) return;
     closeSingletonChannels();
     CoroutineImpl.disposeAll();
-    await disposeSingletons();
-    _initialization = null;
+    try {
+      await disposeSingletons();
+    } finally {
+      _initialization = null;
+    }
   }
 }
 

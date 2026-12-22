@@ -1,5 +1,7 @@
 ## Unreleased
 
+- `Disposables.dispose` disposes every member even if one throws synchronously,
+  then reports the first error.
 - `Pool` throws a `RangeError` for a size below 1. Such a pool made every
   `execute` wait forever.
 - `use` passes its callback the resource's own type instead of `Disposable`, so

@@ -56,13 +56,16 @@ Future<Actor<SingletonResult, SingletonOperation>> spawnSingletonActor() {
         return _reply(message.replyTo, result);
       case SingletonShutdown():
         SingletonResult result = SingletonStopped();
-        try {
-          for (final singleton in _singletons.values) {
+        for (final singleton in _singletons.values.toList()) {
+          try {
             if (singleton case final Disposable d) await d.dispose();
+          } catch (e, st) {
+            // Keep going, so one bad dispose doesn't leak the others, and
+            // report the first failure to the caller.
+            if (result is! SingletonFailure) {
+              result = SingletonFailure(e, st.toString());
+            }
           }
-        } catch (e, st) {
-          // Still confirm, so shutdown never waits forever on a bad dispose.
-          result = SingletonFailure(e, st.toString());
         }
         _singletons.clear();
         _queues.clear();
