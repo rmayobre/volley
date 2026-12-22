@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- Types that are only visible through a prefixed import are written with their
+  prefix. The generated code didn't compile before.
+- Your own classes named `Duration`, `DateTime`, `BigInt` or `RegExp` are no
+  longer mistaken for the ones from `dart:core`.
+
 ## 0.1.0
 
 - Builder that writes `<file>.gen.dart` (a `part` file) for `@actor`,

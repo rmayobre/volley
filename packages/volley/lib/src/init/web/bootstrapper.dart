@@ -26,6 +26,7 @@ final class Bootstrapper {
   /// (There is no background host on the web, so nothing else needs stopping.)
   static Future<void> shutdown() async {
     if (_initialization == null) return;
+    closeSingletonChannels();
     CoroutineImpl.disposeAll();
     await disposeSingletons();
     _initialization = null;

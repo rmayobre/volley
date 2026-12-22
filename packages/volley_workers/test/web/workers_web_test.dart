@@ -40,4 +40,19 @@ void main() {
     a.channel.send(const Add(10));
     expect((await second).value, 18);
   });
+
+  test('replies sent before anyone listens are kept', () async {
+    final a = await spawnEcho(workerScript: 'echo.worker.js');
+    addTearDown(a.dispose);
+    a.channel.send(const Ping('hi', numbers: [1]));
+    await Future.delayed(const Duration(milliseconds: 300));
+    final reply = a.channel.messages.first;
+    expect((await reply.timeout(const Duration(seconds: 5))).text, 'HI');
+  });
+
+  test('dispose completes when nobody ever listened', () async {
+    final a = await spawnEcho(workerScript: 'echo.worker.js');
+    await Future.value(a.dispose()).timeout(const Duration(seconds: 5));
+    expect(await a.closed, isNull);
+  });
 }
