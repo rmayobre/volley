@@ -14,25 +14,7 @@ on:
 jobs:
   test:
     name: Test
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: dart-lang/setup-dart@v1
-        with:
-          sdk: stable
-      - name: Install dependencies
-        run: dart pub get
-      - name: Analyze
-        run: dart analyze
-      - name: Run tests
-        run: |
-          for dir in packages/*/; do
-            if [ -d "${dir}test" ]; then
-              echo "::group::Testing ${dir}"
-              (cd "$dir" && dart test)
-              echo "::endgroup::"
-            fi
-          done
+    uses: ./.github/workflows/test.yml
 
   publish:
     name: Publish

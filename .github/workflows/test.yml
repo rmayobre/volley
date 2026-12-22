@@ -1,0 +1,42 @@
+name: Test
+
+# Runs on pull requests into main and on main itself. publish.yml also calls
+# this workflow, so a release has to pass the same checks.
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Analyze and test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dart-lang/setup-dart@v1
+        with:
+          sdk: stable
+      - name: Install dependencies
+        run: dart pub get
+      - name: Analyze
+        run: dart analyze packages
+      # The browser tests load compiled workers, which are not checked in.
+      - name: Compile web workers
+        run: packages/volley_workers/tool/build_test_workers.sh
+      # Tests every package, even after one fails, so one run shows everything.
+      - name: Run tests
+        run: |
+          status=0
+          for dir in packages/*/; do
+            if [ -d "${dir}test" ]; then
+              echo "::group::Testing ${dir}"
+              (cd "$dir" && dart test) || { status=1; echo "::error::Tests failed in ${dir}"; }
+              echo "::endgroup::"
+            fi
+          done
+          exit $status

@@ -5,10 +5,7 @@ import 'package:test/test.dart';
 
 import '../../example/workers.dart';
 
-// The worker scripts are compiled from example/web_worker.dart and
-// example/sum_worker.dart:
-//   dart compile js -O1 -o test/web/echo.worker.js example/web_worker.dart
-//   dart compile js -O1 -o test/web/sum.worker.js example/sum_worker.dart
+// Compile the worker scripts first: tool/build_test_workers.sh
 void main() {
   test('generated actor runs in a web worker', () async {
     final a = await spawnEcho(workerScript: 'echo.worker.js');
