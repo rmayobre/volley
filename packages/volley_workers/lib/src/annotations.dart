@@ -84,7 +84,7 @@ final class Encodable {
 /// }
 /// ```
 ///
-/// generates top-level `_$PingToMap` and `_$PingFromMap` functions. The
+/// generates top-level `$PingToMap` and `$PingFromMap` functions. The
 /// codecs are functions, not members, so the class does not implement
 /// `MapEncodableMessage` itself.
 const encodable = Encodable();

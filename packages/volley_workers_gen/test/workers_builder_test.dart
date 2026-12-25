@@ -74,8 +74,8 @@ void main() {
     expect(generated, contains('void echoWorkerMain()'));
     expect(generated, contains('Coroutine<int> launchSum('));
     expect(generated, contains('void sumWorkerMain()'));
-    expect(generated, contains(r'_$PingToMap'));
-    expect(generated, contains(r'_$PongFromMap'));
+    expect(generated, contains(r'> $PingToMap('));
+    expect(generated, contains(r'Pong $PongFromMap('));
   });
 
   test('supports enums, DateTime, nesting and nullable lists', () async {
@@ -101,7 +101,7 @@ final class Outer implements Message {
 }
 ''', (output) => generated = output);
     expect(generated, contains('Color.values.byName'));
-    expect(generated, contains('_\$InnerToMap(value.inner)'));
+    expect(generated, contains('\$InnerToMap(value.inner)'));
     expect(generated, contains('dateTimeFromMap('));
   });
 

@@ -65,7 +65,7 @@ final class WorkersGenerator extends Generator {
 
   // --- @encodable ------------------------------------------------------
 
-  /// Codecs for an `@encodable` class: `_$NameToMap` and `_$NameFromMap`,
+  /// Codecs for an `@encodable` class: `$NameToMap` and `$NameFromMap`,
   /// built from the unnamed constructor's parameters.
   String _message(Element element) {
     if (element is! ClassElement) {
@@ -125,10 +125,12 @@ final class WorkersGenerator extends Generator {
     }
     final prefix = generatedName(name);
     return '''
+/// Encodes [value] so it can be sent to a web worker.
 Map<String, Object?> ${prefix}ToMap($name value) => {
   ${toMap.join(',\n  ')}${toMap.isEmpty ? '' : ','}
 };
 
+/// Rebuilds a `$name` from the output of [${prefix}ToMap].
 $name ${prefix}FromMap(Map<String, Object?> map) => $name(
   ${args.join(',\n  ')}${args.isEmpty ? '' : ','}
 );

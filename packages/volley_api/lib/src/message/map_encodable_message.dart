@@ -11,8 +11,8 @@ import 'message.dart';
 /// nested [MapEncodableMessage] types).
 ///
 /// `@encodable` classes processed by `package:volley_workers_gen` do *not*
-/// implement this interface: the generator emits top-level `_$NameToMap` /
-/// `_$NameFromMap` functions instead. The generator also accepts fields whose
+/// implement this interface: the generator emits top-level `$NameToMap` /
+/// `$NameFromMap` functions instead. The generator also accepts fields whose
 /// type implements this interface, provided it has a `fromMap` factory or
 /// static method.
 abstract interface class MapEncodableMessage implements Message {

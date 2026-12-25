@@ -28,11 +28,22 @@ Messages, coroutine parameters and results can use:
 `Object` and `dynamic` are accepted but only checked when a message is sent.
 Any other type fails the build with an error that names it.
 
+## Sharing messages between files
+
+An `@encodable` class can be used by workers and messages in other files. Each
+file that declares one needs its own `part` directive. Import the whole file, or
+list the generated functions too:
+
+```dart
+import 'messages.dart';
+// or
+import 'messages.dart' show Job, $JobToMap, $JobFromMap;
+```
+
+The same applies to `export`.
+
 ## Limits
 
-- Declare `@encodable` classes in the same library as the workers and messages
-  that use them. The codecs are private to that library, so the generated code
-  of another one doesn't compile.
 - On the web, sending an `int` beyond 2^53 throws an
   `UnsendableMessageException`, because JavaScript would round it. Use `BigInt`.
 - `@encodable` copies constructor parameters only. Other fields are not sent.

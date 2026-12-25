@@ -12,13 +12,15 @@ part of 'workers.dart';
 Map<String, Object?> _$volleyAsMap(Object? value) =>
     Map<String, Object?>.from(value as Map);
 
-Map<String, Object?> _$PingToMap(Ping value) => {
+/// Encodes [value] so it can be sent to a web worker.
+Map<String, Object?> $PingToMap(Ping value) => {
   'text': value.text,
   'numbers': value.numbers.map((v0) => encodeInt(v0)).toList(),
   'at': ((DateTime? v2) => v2 == null ? null : dateTimeToMap(v2))(value.at),
 };
 
-Ping _$PingFromMap(Map<String, Object?> map) => Ping(
+/// Rebuilds a `Ping` from the output of [$PingToMap].
+Ping $PingFromMap(Map<String, Object?> map) => Ping(
   (map['text'] as String),
   numbers: (map['numbers'] as List).map((v1) => decodeInt(v1)).toList(),
   at: ((Object? v3) => v3 == null ? null : dateTimeFromMap(_$volleyAsMap(v3)))(
@@ -26,26 +28,31 @@ Ping _$PingFromMap(Map<String, Object?> map) => Ping(
   ),
 );
 
-Map<String, Object?> _$PongToMap(Pong value) => {
+/// Encodes [value] so it can be sent to a web worker.
+Map<String, Object?> $PongToMap(Pong value) => {
   'text': value.text,
   'total': encodeInt(value.total),
 };
 
-Pong _$PongFromMap(Map<String, Object?> map) =>
+/// Rebuilds a `Pong` from the output of [$PongToMap].
+Pong $PongFromMap(Map<String, Object?> map) =>
     Pong((map['text'] as String), decodeInt(map['total']));
 
-Map<String, Object?> _$AddToMap(Add value) => {
+/// Encodes [value] so it can be sent to a web worker.
+Map<String, Object?> $AddToMap(Add value) => {
   'amount': encodeInt(value.amount),
 };
 
-Add _$AddFromMap(Map<String, Object?> map) => Add(decodeInt(map['amount']));
+/// Rebuilds a `Add` from the output of [$AddToMap].
+Add $AddFromMap(Map<String, Object?> map) => Add(decodeInt(map['amount']));
 
-Map<String, Object?> _$TotalToMap(Total value) => {
+/// Encodes [value] so it can be sent to a web worker.
+Map<String, Object?> $TotalToMap(Total value) => {
   'value': encodeInt(value.value),
 };
 
-Total _$TotalFromMap(Map<String, Object?> map) =>
-    Total(decodeInt(map['value']));
+/// Rebuilds a `Total` from the output of [$TotalToMap].
+Total $TotalFromMap(Map<String, Object?> map) => Total(decodeInt(map['value']));
 
 /// Makes `Counter` reachable from web workers. Called for you by the spawn and
 /// launch functions in this library; call it yourself on the page if a worker
@@ -53,8 +60,8 @@ Total _$TotalFromMap(Map<String, Object?> map) =>
 void registerCounter() => registerSingleton<Total, Add, Counter>(
   key: 'package:volley_workers_gen/sample.dart#Counter',
   build: Counter.new,
-  decodeIn: (Object? wire) => _$AddFromMap(_$volleyAsMap(wire)),
-  encodeOut: (Total message) => _$TotalToMap(message),
+  decodeIn: (Object? wire) => $AddFromMap(_$volleyAsMap(wire)),
+  encodeOut: (Total message) => $TotalToMap(message),
 );
 
 /// Sends [message] to `Counter` and returns its reply. Works on the page, in a
@@ -65,8 +72,8 @@ Future<Total> requestCounter(Add message) {
     key: 'package:volley_workers_gen/sample.dart#Counter',
     message: message,
     build: Counter.new,
-    encodeIn: (Add message) => _$AddToMap(message),
-    decodeOut: (Object? wire) => _$TotalFromMap(_$volleyAsMap(wire)),
+    encodeIn: (Add message) => $AddToMap(message),
+    decodeOut: (Object? wire) => $TotalFromMap(_$volleyAsMap(wire)),
   );
 }
 
@@ -79,9 +86,9 @@ Future<Actor<Pong, Ping>> spawnEcho({String workerScript = 'echo.worker.js'}) {
   return spawnActorWorker<Pong, Ping>(
     reducer: echo,
     workerScript: workerScript,
-    encodeInput: (Ping message) => _$PingToMap(message),
+    encodeInput: (Ping message) => $PingToMap(message),
     decodeOutput:
-        (Map<String, Object?> map) => _$PongFromMap(_$volleyAsMap(map)),
+        (Map<String, Object?> map) => $PongFromMap(_$volleyAsMap(map)),
   );
 }
 
@@ -89,8 +96,8 @@ Future<Actor<Pong, Ping>> spawnEcho({String workerScript = 'echo.worker.js'}) {
 /// you compile with `dart compile js`.
 void echoWorkerMain() => runActorWorker<Pong, Ping>(
   reducer: echo,
-  decodeInput: (Map<String, Object?> map) => _$PingFromMap(_$volleyAsMap(map)),
-  encodeOutput: (Pong message) => _$PongToMap(message),
+  decodeInput: (Map<String, Object?> map) => $PingFromMap(_$volleyAsMap(map)),
+  encodeOutput: (Pong message) => $PongToMap(message),
 );
 
 /// Starts `accumulate` as an actor: an isolate on the VM, a web worker on the web
@@ -104,9 +111,9 @@ Future<Actor<Total, Add>> spawnAccumulate({
   return spawnActorWorker<Total, Add>(
     reducer: accumulate,
     workerScript: workerScript,
-    encodeInput: (Add message) => _$AddToMap(message),
+    encodeInput: (Add message) => $AddToMap(message),
     decodeOutput:
-        (Map<String, Object?> map) => _$TotalFromMap(_$volleyAsMap(map)),
+        (Map<String, Object?> map) => $TotalFromMap(_$volleyAsMap(map)),
   );
 }
 
@@ -114,8 +121,8 @@ Future<Actor<Total, Add>> spawnAccumulate({
 /// you compile with `dart compile js`.
 void accumulateWorkerMain() => runActorWorker<Total, Add>(
   reducer: accumulate,
-  decodeInput: (Map<String, Object?> map) => _$AddFromMap(_$volleyAsMap(map)),
-  encodeOutput: (Total message) => _$TotalToMap(message),
+  decodeInput: (Map<String, Object?> map) => $AddFromMap(_$volleyAsMap(map)),
+  encodeOutput: (Total message) => $TotalToMap(message),
 );
 
 /// Runs `sum` as a coroutine: in an isolate on the VM, in a web worker on
