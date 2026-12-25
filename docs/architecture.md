@@ -66,11 +66,11 @@ Codecs are private to the library that declares the class, so an `@encodable`
 class must be in the same library as the workers and messages that use it.
 
 Known limits: contents of `Object`/`dynamic` are only validated at runtime
-(`postMessage` throws, surfaced as `UnsendableMessageException`); `int` values
-above 2^53 lose precision on the web; `DateTime` crosses as whole milliseconds
-in local time, so microseconds and the UTC flag are lost; fields that are not constructor
-parameters are ignored. The stricter web rules are enforced on the VM too, so
-the same code works on both.
+(`postMessage` throws, surfaced as `UnsendableMessageException`), and their
+numbers arrive as `double` when the page is WebAssembly; `int` values beyond
+2^53 can't be sent on the web and throw an `UnsendableMessageException`; fields
+that are not constructor parameters are ignored. Except for the `int` limit, the
+stricter web rules are enforced on the VM too, so the same code works on both.
 
 ## Runtime
 
@@ -200,5 +200,5 @@ without running the builder.
 - Coroutines accept required positional parameters only.
 - Generated `@encodable` codecs are top-level functions, not methods, so
   messages do not implement `MapEncodableMessage` automatically.
-- Builds of the page with `dart2wasm` are not supported yet: numbers that come
-  back from a worker fail to decode.
+- Worker scripts are compiled to JavaScript. The page can be JavaScript or
+  WebAssembly (`dart2wasm`).

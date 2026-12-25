@@ -66,6 +66,37 @@ void main() {
       }
     });
 
+    test('DateTime round-trips to the microsecond, with its time zone', () {
+      for (final date in [
+        DateTime.utc(2026, 1, 2, 3, 4, 5, 6, 789),
+        DateTime(2026, 7, 2, 3, 4, 5, 6, 789),
+        DateTime.utc(1960, 1, 2, 3, 4, 5, 6, 789),
+        DateTime.utc(20000, 1, 1, 0, 0, 0, 1, 7),
+      ]) {
+        final copy = dateTimeFromMap(dateTimeToMap(date));
+        expect(copy, date);
+        expect(copy.isUtc, date.isUtc);
+      }
+    });
+
+    test('numbers are read whichever number type they arrive as', () {
+      expect(decodeInt(3), 3);
+      expect(decodeInt(3.0), isA<int>().having((v) => v, 'value', 3));
+      expect(decodeDouble(3), isA<double>().having((v) => v, 'value', 3));
+      expect(encodeInt(-9007199254740991), -9007199254740991);
+    });
+
+    test('encodeInt rejects what JavaScript would round', () {
+      expect(
+        () => encodeInt(4503599627370496 * 2),
+        throwsA(isA<UnsendableMessageException>()),
+      );
+    }, testOn: 'browser');
+
+    test('encodeInt accepts every int on native platforms', () {
+      expect(encodeInt(4503599627370496 * 2), 4503599627370496 * 2);
+    }, testOn: 'vm');
+
     test('MapEncodableMessage output is composed of encodable types', () {
       final map = _Wrapper(RegExp('q'), BigInt.from(5)).toMap();
       expect(map['big'], '5');

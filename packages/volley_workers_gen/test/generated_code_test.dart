@@ -67,6 +67,25 @@ void main() {
     expect(r.errors, hasLength(1));
   });
 
+  test('a field that implements MapEncodableMessage compiles', () async {
+    final r = await _compile('''
+final class Custom implements MapEncodableMessage {
+  const Custom();
+  factory Custom.fromMap(Map<String, Object?> map) => const Custom();
+  @override
+  Map<String, Object?> toMap() => const {};
+}
+
+@encodable
+final class Holder implements Message {
+  final Custom custom;
+  const Holder(this.custom);
+}
+''');
+    expect(r.errors, isEmpty);
+    expect(r.generated, contains('Custom.fromMap('));
+  });
+
   test('every kind of declaration compiles', () async {
     final r = await _compile('''
 enum Color { red, green }

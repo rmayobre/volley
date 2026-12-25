@@ -33,8 +33,8 @@ Any other type fails the build with an error that names it.
 - Declare `@encodable` classes in the same library as the workers and messages
   that use them. The codecs are private to that library, so the generated code
   of another one doesn't compile.
-- In web workers, `DateTime` values arrive in local time, rounded down to the
-  millisecond, and `int` values above 2^53 lose precision.
+- On the web, sending an `int` beyond 2^53 throws an
+  `UnsendableMessageException`, because JavaScript would round it. Use `BigInt`.
 - `@encodable` copies constructor parameters only. Other fields are not sent.
 
 See the [architecture overview](../../docs/architecture.md).

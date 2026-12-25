@@ -14,36 +14,38 @@ Map<String, Object?> _$volleyAsMap(Object? value) =>
 
 Map<String, Object?> _$PingToMap(Ping value) => {
   'text': value.text,
-  'numbers': value.numbers.map((v0) => v0).toList(),
-  'at': ((DateTime? v2) => v2 == null ? null : v2.millisecondsSinceEpoch)(
-    value.at,
-  ),
+  'numbers': value.numbers.map((v0) => encodeInt(v0)).toList(),
+  'at': ((DateTime? v2) => v2 == null ? null : dateTimeToMap(v2))(value.at),
 };
 
 Ping _$PingFromMap(Map<String, Object?> map) => Ping(
   (map['text'] as String),
-  numbers: (map['numbers'] as List).map((v1) => (v1 as int)).toList(),
-  at: ((Object? v3) =>
-      v3 == null ? null : DateTime.fromMillisecondsSinceEpoch(v3 as int))(
+  numbers: (map['numbers'] as List).map((v1) => decodeInt(v1)).toList(),
+  at: ((Object? v3) => v3 == null ? null : dateTimeFromMap(_$volleyAsMap(v3)))(
     map['at'],
   ),
 );
 
 Map<String, Object?> _$PongToMap(Pong value) => {
   'text': value.text,
-  'total': value.total,
+  'total': encodeInt(value.total),
 };
 
 Pong _$PongFromMap(Map<String, Object?> map) =>
-    Pong((map['text'] as String), (map['total'] as int));
+    Pong((map['text'] as String), decodeInt(map['total']));
 
-Map<String, Object?> _$AddToMap(Add value) => {'amount': value.amount};
+Map<String, Object?> _$AddToMap(Add value) => {
+  'amount': encodeInt(value.amount),
+};
 
-Add _$AddFromMap(Map<String, Object?> map) => Add((map['amount'] as int));
+Add _$AddFromMap(Map<String, Object?> map) => Add(decodeInt(map['amount']));
 
-Map<String, Object?> _$TotalToMap(Total value) => {'value': value.value};
+Map<String, Object?> _$TotalToMap(Total value) => {
+  'value': encodeInt(value.value),
+};
 
-Total _$TotalFromMap(Map<String, Object?> map) => Total((map['value'] as int));
+Total _$TotalFromMap(Map<String, Object?> map) =>
+    Total(decodeInt(map['value']));
 
 /// Makes `Counter` reachable from web workers. Called for you by the spawn and
 /// launch functions in this library; call it yourself on the page if a worker
@@ -127,8 +129,8 @@ Coroutine<int> launchSum(
   return launchCoroutineWorker<int>(
     compute: () => sum(arg0, arg1),
     workerScript: workerScript,
-    args: [arg0.map((v0) => v0).toList(), arg1],
-    decodeResult: (Object? value) => (value as int),
+    args: [arg0.map((v0) => encodeInt(v0)).toList(), encodeInt(arg1)],
+    decodeResult: (Object? value) => decodeInt(value),
   );
 }
 
@@ -137,10 +139,10 @@ Coroutine<int> launchSum(
 void sumWorkerMain() => runCoroutineWorker<int>(
   run:
       (List<Object?> args) => sum(
-        (args[0] as List).map((v1) => (v1 as int)).toList(),
-        (args[1] as int),
+        (args[0] as List).map((v1) => decodeInt(v1)).toList(),
+        decodeInt(args[1]),
       ),
-  encodeResult: (int value) => value,
+  encodeResult: (int value) => encodeInt(value),
 );
 
 /// Runs `bump` as a coroutine: in an isolate on the VM, in a web worker on
@@ -150,14 +152,14 @@ Coroutine<int> launchBump(int arg0, {String workerScript = 'bump.worker.js'}) {
   return launchCoroutineWorker<int>(
     compute: () => bump(arg0),
     workerScript: workerScript,
-    args: [arg0],
-    decodeResult: (Object? value) => (value as int),
+    args: [encodeInt(arg0)],
+    decodeResult: (Object? value) => decodeInt(value),
   );
 }
 
 /// Web worker entrypoint for `bump`. Call it from the `main` of the worker
 /// you compile with `dart compile js`.
 void bumpWorkerMain() => runCoroutineWorker<int>(
-  run: (List<Object?> args) => bump((args[0] as int)),
-  encodeResult: (int value) => value,
+  run: (List<Object?> args) => bump(decodeInt(args[0])),
+  encodeResult: (int value) => encodeInt(value),
 );

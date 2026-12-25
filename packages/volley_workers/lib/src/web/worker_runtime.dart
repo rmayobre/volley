@@ -128,7 +128,15 @@ final class _WebWorkerActor<I extends Message, O extends Message>
           final envelope = _unpack(event.data);
           switch (envelope['t']) {
             case 'msg':
-              _channel.emit(decodeOutput(_asMap(envelope['d'])));
+              final I reply;
+              try {
+                reply = decodeOutput(_asMap(envelope['d']));
+              } catch (error) {
+                // Report it, or the caller would wait forever for the reply.
+                _close(error);
+                return;
+              }
+              _channel.emit(reply);
             case 'sreq':
               _serveSingleton(_worker, envelope);
             case 'error':

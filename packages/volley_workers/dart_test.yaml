@@ -9,3 +9,10 @@
 platforms:
   - vm
   - chrome
+
+# The page may be compiled to JavaScript or WebAssembly, and numbers from a
+# worker arrive differently in each, so test both.
+compilers:
+  - kernel
+  - dart2js
+  - dart2wasm

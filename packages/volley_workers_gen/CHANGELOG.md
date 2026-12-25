@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+Run `build_runner` again and recompile your worker scripts after upgrading.
+
+- Numbers are decoded by their declared type, which makes the generated code
+  work in pages compiled to WebAssembly.
+- Classes that implement `MapEncodableMessage` are accepted. Before, only
+  subclasses were.
+- `DateTime` values keep their microseconds and whether they are UTC.
+- On the web, sending an `int` beyond 2^53 throws an
+  `UnsendableMessageException` instead of arriving rounded. Use `BigInt`.
 - Types that are only visible through a prefixed import are written with their
   prefix. The generated code didn't compile before.
 - Your own classes named `Duration`, `DateTime`, `BigInt` or `RegExp` are no

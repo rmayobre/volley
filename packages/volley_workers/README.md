@@ -91,13 +91,17 @@ need to tell apart as part of the message.
 
 A missing worker script makes `spawn<Name>()` or `result` fail with a
 `StateError`. Sending an actor a message that can't cross the boundary throws an
-`UnsendableMessageException`; for a coroutine, `result` fails with it.
+`UnsendableMessageException`. For a coroutine, `launch<Name>()` throws it or
+`result` fails with it.
 
 ## WebAssembly
 
-Compiling the page with `dart2wasm` (`flutter build web --wasm`) is not
-supported yet: numbers returned by a worker fail to decode. Use the default
-JavaScript build.
+The page can be compiled to JavaScript or to WebAssembly
+(`flutter build web --wasm`). Worker scripts are always compiled with
+`dart compile js`.
+
+In a WebAssembly page, numbers in `num`, `Object` or `dynamic` fields arrive as
+`double`. Declare `int` or `double` to get the type you sent.
 
 ## Examples and tests
 
