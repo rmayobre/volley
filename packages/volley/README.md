@@ -90,6 +90,10 @@ If the computation throws, `result` completes with that error (its type and
 stack trace are preserved when the error can cross isolates; otherwise a
 `RemoteError` describing it).
 
+On native platforms an error that nobody catches, such as one thrown in a timer
+or by a future you didn't await, ends the job's isolate. `result` then fails
+with a `RemoteError`, and the coroutines that job started are cancelled.
+
 Fire several off concurrently with `Future.wait` before awaiting any one of
 them — see
 [`example/concurrent_coroutines.dart`](example/concurrent_coroutines.dart).
@@ -195,6 +199,7 @@ runs everything there on the main thread:
 | Messages | copied, so changes made after sending aren't seen | passed by reference |
 | Reducers and computations | must be sendable to an isolate | any closure works |
 | Disposing a running coroutine | kills the work | the work runs to its end and its result is dropped |
+| Uncaught error in a coroutine, such as in a timer | fails the coroutine | an uncaught error of the page |
 | Error that closed an actor (`Actor.closed`) | a `RemoteError` describing it | the original error object |
 | Program exit | needs `Bootstrapper.shutdown()` | not applicable |
 

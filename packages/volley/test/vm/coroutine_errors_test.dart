@@ -1,6 +1,7 @@
 @TestOn('vm')
 library;
 
+import 'dart:async';
 import 'dart:isolate';
 
 import 'package:test/test.dart';
@@ -20,6 +21,18 @@ final class _Unsendable implements Exception {
   @override
   String toString() => '_Unsendable(port)';
 }
+
+Future<int> _throwsInTimer() {
+  Timer.run(() => throw StateError('stray'));
+  return Completer<int>().future;
+}
+
+Future<int> _dropsFailedFuture() {
+  unawaited(Future<void>.error(StateError('stray')));
+  return Completer<int>().future;
+}
+
+int _exits() => Isolate.exit();
 
 void main() {
   setUpAll(() => Bootstrapper.initialize());
@@ -48,6 +61,38 @@ void main() {
           ),
         ),
       );
+    });
+
+    for (final (name, compute) in [
+      ('a timer', _throwsInTimer),
+      ('a future nobody awaits', _dropsFailedFuture),
+    ]) {
+      test('fails when $name throws', () async {
+        await expectLater(
+          coroutine(compute).result.timeout(const Duration(seconds: 3)),
+          throwsA(
+            isA<RemoteError>().having(
+              (e) => e.toString(),
+              'description',
+              contains('stray'),
+            ),
+          ),
+        );
+        expect(await coroutine(() => 1).result, 1);
+      });
+    }
+
+    test('fails when the isolate exits without a result', () async {
+      await expectLater(
+        coroutine(_exits).result.timeout(const Duration(seconds: 3)),
+        throwsStateError,
+      );
+    });
+
+    test('null and list results are not mistaken for a failure', () async {
+      expect(await coroutine<int?>(() => null).result, isNull);
+      expect(await coroutine(() => ['a', 'b']).result, ['a', 'b']);
+      expect(await coroutine(() => <String?>['a', null]).result, ['a', null]);
     });
   });
 }

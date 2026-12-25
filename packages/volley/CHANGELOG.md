@@ -2,6 +2,10 @@
 
 - Disposing a coroutine also cancels the coroutines it started that are still
   running (native platforms).
+- A coroutine fails when its isolate dies before returning a result: with a
+  `RemoteError` after an error nobody caught, such as one thrown in a timer, or
+  with a `StateError` after `Isolate.exit()`. Coroutines it started are
+  cancelled. It used to hang (native platforms).
 - `Bootstrapper.shutdown()` disposes every singleton even if one throws, and
   finishes shutting down. It then throws the first such error, which native
   platforms used to hide.

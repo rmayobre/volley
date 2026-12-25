@@ -29,6 +29,13 @@ Coroutine<int> _detached(SendPort ticks) => coroutine(() {
   return 1;
 });
 
+/// Starts a ticker, then dies of an error nobody catches.
+Coroutine<int> _dies(SendPort ticks) => coroutine(() {
+  _ticker(ticks);
+  Timer(const Duration(milliseconds: 300), () => throw StateError('stray'));
+  return Completer<int>().future;
+});
+
 void main() {
   late ReceivePort port;
   late Stream<dynamic> ticks;
@@ -88,6 +95,17 @@ void main() {
     outer.result.ignore();
     outer.dispose();
     expect(await ticksFromNow(), greaterThan(0));
+  });
+
+  test('a coroutine whose isolate dies stops its nested ones', () async {
+    final started = ticks.first;
+    final result = _dies(port.sendPort).result;
+    await expectLater(
+      result.timeout(const Duration(seconds: 10)),
+      throwsA(isA<RemoteError>()),
+    );
+    await started.timeout(const Duration(seconds: 10));
+    expect(await ticksFromNow(), 0);
   });
 
   test('a coroutine that finishes leaves its nested ones running', () async {
