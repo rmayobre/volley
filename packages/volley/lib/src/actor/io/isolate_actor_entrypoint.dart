@@ -5,7 +5,7 @@ import 'package:meta/meta.dart';
 import 'package:volley_api/volley_api.dart';
 
 import '../../init/io/bootstrapper.dart';
-import '../../singleton/io/singleton_send_port.dart';
+import '../../singleton/io/singleton_host.dart';
 
 /// Entry point of every actor isolate.
 ///
@@ -45,10 +45,16 @@ void entrypoint(IsolateEntrypointArgs args) async {
     }
   });
 
-  // When singletonSendPort is null this is the root singleton actor; point it
-  // at its own inputPort so Singleton.instance / coroutine() work inside jobs.
-  singletonSendPort = args.singletonSendPort ?? inputPort.sendPort;
+  // Without a host this is the host itself; point it at its own inputPort so
+  // Singleton.instance / coroutine() work inside jobs.
+  singletonHost =
+      args.singletonHost ??
+      SingletonHost(inputPort.sendPort, Isolate.current.controlPort);
   await Bootstrapper.initialize();
+
+  // One faulty singleton must not take down the others. Until here an error
+  // does end the isolate, which is how the spawner learns that it can't start.
+  if (args.singletonHost == null) Isolate.current.setErrorsFatal(false);
 
   args.handshakeSendPort.send(inputPort.sendPort);
 }
@@ -66,7 +72,7 @@ final class IsolateEntrypointArgs<I extends Object, O extends Object> {
   final SendPort handshakeSendPort;
 
   /// The shared singleton host, or `null` if this isolate *is* that host.
-  final SendPort? singletonSendPort;
+  final SingletonHost? singletonHost;
 
   /// Whether messages are handled one at a time, in order. Only the shared
   /// singleton host turns this off: it must start work for every message
@@ -78,7 +84,7 @@ final class IsolateEntrypointArgs<I extends Object, O extends Object> {
     required this.reducer,
     required this.sendPort,
     required this.handshakeSendPort,
-    this.singletonSendPort,
+    this.singletonHost,
     this.serialized = true,
   });
 

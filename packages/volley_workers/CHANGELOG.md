@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Exports `SingletonHostStoppedException`.
 - Web: the page can be compiled to WebAssembly (`flutter build web --wasm`).
 - Web: a reply that can't be decoded closes the actor with the error, instead of
   being lost.

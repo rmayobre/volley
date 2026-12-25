@@ -4,36 +4,43 @@ import 'dart:isolate';
 import 'package:volley_api/volley_api.dart';
 
 import '../singleton.dart';
+import '../singleton_host_stopped_exception.dart';
+import 'singleton_host.dart';
 import 'singleton_operation.dart';
 import 'singleton_results.dart';
-import 'singleton_send_port.dart';
 
 final _channels = <Type, Channel<dynamic, dynamic>>{};
 
 /// Channels being opened, so that simultaneous first calls share one.
-final _opening = <Type, Future<Channel<dynamic, dynamic>>>{};
+///
+/// The callers may be in different error zones, where a shared future that
+/// fails would never complete, so these always succeed and say what went wrong.
+final _opening = <Type, Future<(Object, StackTrace)?>>{};
 
 /// Sends [operation] to the singleton host. [content] is the part that came
 /// from the caller, named in the error if it can't cross isolates.
 void _sendToHost(SingletonOperation operation, Object content) {
   try {
-    singletonSendPort?.send(operation);
+    singletonHost?.sendPort.send(operation);
   } on ArgumentError catch (e) {
     throw UnsendableMessageException(content.runtimeType, e);
   }
 }
 
 /// Sends the operation built by [create] and waits for its reply on a port
-/// private to this call. Throws if the host reports a failure.
+/// private to this call. Throws if the host reports a failure or stops.
 Future<Object?> _ask(
   SingletonOperation Function(SendPort replyTo) create,
   Object content,
 ) async {
+  if (singletonHost == null || isSingletonHostStopped) {
+    throw const SingletonHostStoppedException();
+  }
   final replyPort = ReceivePort();
   final Object? reply;
   try {
     _sendToHost(create(replyPort.sendPort), content);
-    reply = await replyPort.first;
+    reply = await untilHostStops(replyPort.first);
   } finally {
     replyPort.close();
   }
@@ -64,20 +71,35 @@ Future<Channel<I, O>> singletonInstance<
   if (cached != null) return cached as Channel<I, O>;
 
   // A failed build isn't cached: a later call may retry it.
-  final opening =
-      _opening[T] ??= _open<I, O, T>(build).whenComplete(() {
+  final failure =
+      await (_opening[T] ??= _open<I, O, T>(build).whenComplete(() {
         _opening.remove(T);
-      });
-  return await opening as Channel<I, O>;
+      }));
+  if (failure case (final error, final stackTrace)) {
+    Error.throwWithStackTrace(error, stackTrace);
+  }
+  final channel = _channels[T];
+  // Closed again between opening and now.
+  if (channel == null) throw const SingletonHostStoppedException();
+  return channel as Channel<I, O>;
 }
 
-Future<Channel<I, O>> _open<
+/// Caches a channel for [T], or returns why that failed.
+Future<(Object, StackTrace)?> _open<
   I extends Message,
   O extends Message,
   T extends Singleton<I, O>
 >(T Function() build) async {
-  await _ask((replyTo) => SingletonInit<T>(T, build, replyTo: replyTo), build);
-  return _channels[T] = _SingletonChannel<T, I, O>();
+  try {
+    await _ask(
+      (replyTo) => SingletonInit<T>(T, build, replyTo: replyTo),
+      build,
+    );
+  } catch (error, stackTrace) {
+    return (error, stackTrace);
+  }
+  _channels[T] = _SingletonChannel<T, I, O>();
+  return null;
 }
 
 /// One-shot request/response to the singleton host: the reply arrives on a

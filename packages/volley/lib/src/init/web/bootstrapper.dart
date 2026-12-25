@@ -22,7 +22,9 @@ final class Bootstrapper {
     coroutineChannel = _WebCoroutineChannel();
   }
 
-  /// Disposes unfinished coroutines and resets so [initialize] can run again.
+  /// Disposes unfinished coroutines, fails requests that are waiting for a
+  /// singleton with a `SingletonHostStoppedException`, and resets so
+  /// [initialize] can run again.
   /// (There is no background host on the web, so nothing else needs stopping.)
   ///
   /// If a singleton's `dispose()` throws, the others are still disposed and the

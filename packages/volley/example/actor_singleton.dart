@@ -54,7 +54,7 @@ final class WorkerResponse implements WorkerMessage {
 
 // --- Actor reducer (must be top-level for isolate transfer) ---
 //
-// The singletonSendPort is automatically propagated into the new isolate
+// The singleton host is automatically propagated into the new isolate
 // via IsolateEntrypointArgs, so Singleton.instance() works here exactly
 // as it does on the main isolate — both resolve to the same singleton actor.
 
@@ -85,7 +85,7 @@ void main() async {
   final mainState = await mainNext;
   print('Main after increment:  $mainState'); // CounterState(count: 1)
 
-  // Spawn a worker actor. Because singletonSendPort is set on the main
+  // Spawn a worker actor. Because the singleton host is known in the main
   // isolate at this point, it is forwarded into the actor's isolate
   // automatically via IsolateEntrypointArgs.
   final workerActor = await actor<WorkerMessage, WorkerMessage>(_workerReducer);

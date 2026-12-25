@@ -5,7 +5,7 @@ import 'package:volley_api/volley_api.dart' show Disposable;
 
 import '../init/io/bootstrapper.dart';
 import '../singleton/singleton.dart';
-import '../singleton/io/singleton_send_port.dart';
+import '../singleton/io/singleton_host.dart';
 import 'coroutine_message.dart';
 import 'coroutine_result.dart';
 
@@ -82,7 +82,7 @@ final class CoroutineExecutor
               id,
               message.compute,
               job.resultPort.sendPort,
-              singletonSendPort,
+              singletonHost!,
             ),
             // An error nobody caught arrives as a two-element list, and the
             // exit of the isolate as null. Without these, a job whose isolate
@@ -146,8 +146,10 @@ final class _Job {
 @pragma('vm:entry-point')
 void _runInSubIsolate(_SubIsolateArgs args) async {
   // Bootstrap the sub-isolate so that nested coroutine() calls work.
-  singletonSendPort = args.singletonPort;
+  singletonHost = args.host;
   currentJobId = args.jobId;
+  // The executor lives in the host, so nobody is left to receive the result.
+  watchSingletonHost(args.host, Isolate.exit);
   await Bootstrapper.initialize();
   try {
     args.resultPort.send(_Success(await args.compute()));
@@ -169,14 +171,9 @@ final class _SubIsolateArgs {
   final String jobId;
   final FutureOr<dynamic> Function() compute;
   final SendPort resultPort;
-  final SendPort? singletonPort;
+  final SingletonHost host;
 
-  const _SubIsolateArgs(
-    this.jobId,
-    this.compute,
-    this.resultPort,
-    this.singletonPort,
-  );
+  const _SubIsolateArgs(this.jobId, this.compute, this.resultPort, this.host);
 }
 
 /// Wraps a result, so that a `null` or list result can't be mistaken for the

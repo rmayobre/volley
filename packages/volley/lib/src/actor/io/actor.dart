@@ -6,7 +6,7 @@ import 'package:meta/meta.dart';
 import 'package:volley_api/volley_api.dart';
 
 import '../../channel/io/isolate_channel.dart';
-import '../../singleton/io/singleton_send_port.dart';
+import '../../singleton/io/singleton_host.dart';
 import '../../init/io/bootstrapper.dart';
 import 'isolate_actor.dart';
 import 'isolate_actor_entrypoint.dart';
@@ -49,13 +49,17 @@ Future<Actor<I, O>> actor<I extends Message, O extends Message>(
 const Object _isolateDied = Object();
 
 /// Implementation of [actor]. [entry] replaces the isolate's entrypoint (so
-/// tests can simulate an isolate that fails while starting up), and
-/// [serialized] is turned off only for the shared singleton host.
+/// tests can simulate an isolate that fails while starting up).
+///
+/// [isHost] is for the shared singleton host only. It handles messages
+/// concurrently, and errors that nobody catches are passed to [onUncaughtError]
+/// instead of ending the isolate.
 @internal
 Future<Actor<I, O>> spawnActor<I extends Message, O extends Message>(
   FutureOr<I> Function(O) reducer, {
   void Function(IsolateEntrypointArgs<I, O>) entry = entrypoint,
-  bool serialized = true,
+  bool isHost = false,
+  void Function(Object error)? onUncaughtError,
 }) async {
   final handshakePort = ReceivePort();
   final responsePort = ReceivePort();
@@ -63,8 +67,8 @@ Future<Actor<I, O>> spawnActor<I extends Message, O extends Message>(
     reducer: reducer,
     sendPort: responsePort.sendPort,
     handshakeSendPort: handshakePort.sendPort,
-    singletonSendPort: singletonSendPort,
-    serialized: serialized,
+    singletonHost: isHost ? null : singletonHost,
+    serialized: !isHost,
   );
   final errorPort = ReceivePort();
   final exitPort = ReceivePort();
@@ -91,10 +95,21 @@ Future<Actor<I, O>> spawnActor<I extends Message, O extends Message>(
   // fails while bootstrapping); waiting on the handshake alone would hang.
   Object? startupError;
   final errorWatch = errors.listen((m) => startupError ??= isolateError(m));
-  final Object handshake = await Future.any<Object>([
+  final started = Future.any<Object>([
     handshakePort.first.then((message) => message as Object),
     exits.first.then((_) => _isolateDied),
   ]);
+  final Object handshake;
+  try {
+    // An actor needs the host to start, so it would wait forever without it.
+    handshake = await (isHost ? started : untilHostStops(started));
+  } catch (_) {
+    isolate.kill(priority: Isolate.immediate);
+    for (final port in [handshakePort, responsePort, errorPort, exitPort]) {
+      port.close();
+    }
+    rethrow;
+  }
   await errorWatch.cancel();
   handshakePort.close();
   if (handshake is! SendPort) {
@@ -117,5 +132,6 @@ Future<Actor<I, O>> spawnActor<I extends Message, O extends Message>(
     exitPort: exitPort,
     errors: errors,
     exits: exits,
+    onUncaughtError: onUncaughtError,
   );
 }
