@@ -102,7 +102,7 @@ final class Outer implements Message {
 ''', (output) => generated = output);
     expect(generated, contains('Color.values.byName'));
     expect(generated, contains('_\$InnerToMap(value.inner)'));
-    expect(generated, contains('DateTime.fromMillisecondsSinceEpoch'));
+    expect(generated, contains('dateTimeFromMap('));
   });
 
   test('generates singleton registration and request', () async {

@@ -1,5 +1,7 @@
 ## Unreleased
 
+- `dateTimeToMap` / `dateTimeFromMap`, `encodeInt`, `decodeInt` and
+  `decodeDouble`, used by the codecs that `volley_workers_gen` generates.
 - `Disposables.dispose` disposes every member even if one throws synchronously,
   then reports the first error.
 - `Pool` throws a `RangeError` for a size below 1. Such a pool made every

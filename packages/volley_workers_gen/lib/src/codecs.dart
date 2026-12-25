@@ -128,8 +128,8 @@ final class Codec {
     if (type is! InterfaceType) {
       throw UnsupportedWorkerType('`$type` cannot be sent to a worker.');
     }
-    if (type.isDartCoreInt ||
-        type.isDartCoreDouble ||
+    if (type.isDartCoreInt) return 'encodeInt($expr)';
+    if (type.isDartCoreDouble ||
         type.isDartCoreNum ||
         type.isDartCoreString ||
         type.isDartCoreBool ||
@@ -139,8 +139,8 @@ final class Codec {
     final name = type.element.name;
     if (_isCore(type, 'BigInt')) return 'bigIntToMap($expr)';
     if (_isCore(type, 'RegExp')) return 'regExpToMap($expr)';
-    if (_isCore(type, 'DateTime')) return '$expr.millisecondsSinceEpoch';
-    if (_isCore(type, 'Duration')) return '$expr.inMicroseconds';
+    if (_isCore(type, 'DateTime')) return 'dateTimeToMap($expr)';
+    if (_isCore(type, 'Duration')) return 'encodeInt($expr.inMicroseconds)';
     final element = type.element;
     if (element is EnumElement) return '$expr.name';
     if (type.isDartCoreList || type.isDartCoreSet || type.isDartCoreIterable) {
@@ -163,7 +163,7 @@ final class Codec {
       if (encodableChecker.hasAnnotationOf(element)) {
         return '${generatedName(name!)}ToMap($expr)';
       }
-      if (mapEncodableChecker.isSuperOf(element)) return '$expr.toMap()';
+      if (mapEncodableChecker.isAssignableFrom(element)) return '$expr.toMap()';
     }
     throw UnsupportedWorkerType(
       '`$type` cannot be sent to a worker. Annotate it with @encodable or '
@@ -184,9 +184,9 @@ final class Codec {
       throw UnsupportedWorkerType('`$type` cannot be sent to a worker.');
     }
     final display = _names.of(type);
-    if (type.isDartCoreInt ||
-        type.isDartCoreDouble ||
-        type.isDartCoreNum ||
+    if (type.isDartCoreInt) return 'decodeInt($expr)';
+    if (type.isDartCoreDouble) return 'decodeDouble($expr)';
+    if (type.isDartCoreNum ||
         type.isDartCoreString ||
         type.isDartCoreBool ||
         _isTypedData(type)) {
@@ -198,10 +198,10 @@ final class Codec {
       return 'regExpFromMap(_\$volleyAsMap($expr))';
     }
     if (_isCore(type, 'DateTime')) {
-      return 'DateTime.fromMillisecondsSinceEpoch($expr as int)';
+      return 'dateTimeFromMap(_\$volleyAsMap($expr))';
     }
     if (_isCore(type, 'Duration')) {
-      return 'Duration(microseconds: $expr as int)';
+      return 'Duration(microseconds: decodeInt($expr))';
     }
     final element = type.element;
     if (element is EnumElement) {
@@ -223,7 +223,7 @@ final class Codec {
       if (encodableChecker.hasAnnotationOf(element)) {
         return '${generatedName(name!)}FromMap(_\$volleyAsMap($expr))';
       }
-      if (mapEncodableChecker.isSuperOf(element)) {
+      if (mapEncodableChecker.isAssignableFrom(element)) {
         final hasFromMap =
             element.constructors.any((c) => c.name == 'fromMap') ||
             element.methods.any((m) => m.isStatic && m.name == 'fromMap');

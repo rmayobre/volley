@@ -3,6 +3,9 @@
 ## Unreleased
 
 - Exports `SingletonHostStoppedException`.
+- Web: the page can be compiled to WebAssembly (`flutter build web --wasm`).
+- Web: a reply that can't be decoded closes the actor with the error, instead of
+  being lost.
 - Web: a worker script that loads but never becomes ready fails with a
   `TimeoutException` instead of hanging. `workerStartupTimeout` sets the limit
   (30 seconds by default).
